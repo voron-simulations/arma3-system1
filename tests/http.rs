@@ -42,9 +42,9 @@ fn ok_response_becomes_decision_callback() {
                 "type": "choice",
                 "instructions": INSTRUCTIONS,
                 "criteria": {
-                    "continue": "keep the current task",
-                    "retreat": "withdraw from the contacts",
-                    "flank": "maneuver around the contacts"
+                    "continue": "keep the current task: the group can fight and the enemies are far away or clearly weaker",
+                    "retreat": "withdraw from the contacts: the group has lost most of its fighting men, is out of ammunition, or faces much stronger enemies close by",
+                    "flank": "maneuver around the contacts: the group can fight, but a comparable enemy force or a static weapon close ahead blocks its task"
                 }
             }}
         })))

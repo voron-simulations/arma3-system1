@@ -14,7 +14,7 @@ private _fnc_compass = { COMPASS_POINTS select ((round ((((_this mod 360) + 360)
 
 private _leader = leader _group;
 
-private _task = "TASK none.";
+private _task = "Task: none.";
 private _waypoints = waypoints _group;
 private _wpIndex = currentWaypoint _group;
 if (_wpIndex < count _waypoints) then {
@@ -22,7 +22,12 @@ if (_wpIndex < count _waypoints) then {
     private _wpPos = waypointPosition _wp;
     private _wpType = waypointType _wp;
     if (_wpType != "") then {
-        _task = format ["TASK %1 %2m %3.", toUpper _wpType, (_leader distance2D _wpPos) call _fnc_distance, (_leader getDir _wpPos) call _fnc_compass];
+        private _action = switch (_wpType) do {
+            case "MOVE": { "move to" };
+            case "SAD": { "search and destroy at" };
+            default { toLower _wpType + " at" };
+        };
+        _task = format ["Task: %1 a point %2 m to the %3.", _action, (_leader distance2D _wpPos) call _fnc_distance, (_leader getDir _wpPos) call _fnc_compass];
     };
 };
 
@@ -39,36 +44,37 @@ private _ok = 0;
         default { _ok = _ok + 1 };
     };
 } forEach units _group;
+private _size = count units _group;
+// Zero counts stay in: the model chose worse when "all fit" replaced them.
+private _groupText = format ["Group of %1 %2: %3 fit, %4 out of ammunition, %5 injured, %6 dead or incapacitated.",
+    _size, ["men", "man"] select (_size == 1), _ok, _noAmmo, _injured, _casualties];
 
 // Contacts the text would describe alike are counted together; distance first so that sort orders buckets nearest first.
 private _buckets = createHashMap;
 {
     // Tank is a LandVehicle too, so the more specific kinds go first.
-    private _category = switch (true) do {
-        case (_x isKindOf "Man"): { "inf" };
-        case (_x isKindOf "Tank"): { "armor" };
-        case (_x isKindOf "Air"): { "air" };
-        case (_x isKindOf "StaticWeapon"): { "static" };
-        case (_x isKindOf "LandVehicle"): { "veh" };
-        default { "other" };
+    private _nouns = switch (true) do {
+        case (_x isKindOf "Man"): { ["soldier", "soldiers"] };
+        case (_x isKindOf "Tank"): { ["tank", "tanks"] };
+        case (_x isKindOf "Air"): { ["aircraft", "aircraft"] };
+        case (_x isKindOf "StaticWeapon"): { ["static weapon", "static weapons"] };
+        case (_x isKindOf "LandVehicle"): { ["vehicle", "vehicles"] };
+        default { ["other contact", "other contacts"] };
     };
-    private _key = [(_leader distance2D _x) call _fnc_distance, _category, (_leader getDir _x) call _fnc_compass];
+    private _key = [(_leader distance2D _x) call _fnc_distance] + _nouns + [(_leader getDir _x) call _fnc_compass];
     _buckets set [_key, (_buckets getOrDefault [_key, 0]) + 1];
 } forEach (_leader targets [true]);
 private _keys = keys _buckets;
 _keys sort true;
 
-private _contactsText = "CONTACTS none.";
+private _contactsText = "Known enemies: none.";
 if (_keys isNotEqualTo []) then {
     private _listed = _keys apply {
-        _x params ["_distance", "_category", "_compass"];
-        format ["%1 %2 %3m %4", _buckets get _x, _category, _distance, _compass]
+        _x params ["_distance", "_singular", "_plural", "_compass"];
+        private _count = _buckets get _x;
+        format ["%1 %2 %3 m to the %4", _count, [_plural, _singular] select (_count == 1), _distance, _compass]
     };
-    _contactsText = format ["CONTACTS %1.", _listed joinString ", "];
+    _contactsText = format ["Known enemies: %1.", _listed joinString "; "];
 };
 
-[
-    _task,
-    format ["GRP %1 OK, %2 NO AMMO, %3 INJURED, %4 CAS.", _ok, _noAmmo, _injured, _casualties],
-    _contactsText
-] joinString " "
+[_task, _groupText, _contactsText] joinString " "

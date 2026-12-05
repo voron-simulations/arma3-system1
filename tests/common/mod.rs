@@ -9,11 +9,10 @@ use std::time::Duration;
 
 /// The `system1_model` CBA setting's default.
 pub const MODEL: &str = "convaiinnovations/laya-multilingual";
-pub const STATE: &str =
-    "TASK SAD 400m northeast. GRP 1 OK, 1 NO AMMO, 1 INJURED, 5 CAS. CONTACTS 2 inf 150m north.";
+pub const STATE: &str = "Task: search and destroy at a point 400 m to the northeast. Group of 8 men: 1 fit, 1 out of ammunition, 1 injured, 5 dead or incapacitated. Known enemies: 2 soldiers 150 m to the north.";
 pub const INSTRUCTIONS: &str = "Choose the infantry group's next action given its state.";
 /// As SQF's `str` renders `DECISION_OPTIONS`.
-pub const OPTIONS: &str = r#"[["continue","keep the current task"],["retreat","withdraw from the contacts"],["flank","maneuver around the contacts"]]"#;
+pub const OPTIONS: &str = r#"[["continue","keep the current task: the group can fight and the enemies are far away or clearly weaker"],["retreat","withdraw from the contacts: the group has lost most of its fighting men, is out of ammunition, or faces much stronger enemies close by"],["flank","maneuver around the contacts: the group can fight, but a comparable enemy force or a static weapon close ahead blocks its task"]]"#;
 
 /// One `decide` call, defaulting to what the SQF decision loop sends.
 #[derive(Clone)]

@@ -44,7 +44,7 @@ system1_tests_fnc_delete = {
     private _text = _group call System1_fnc_collectContext;
     [_group] call system1_tests_fnc_delete;
 
-    [_text, "TASK none. GRP 2 OK, 0 NO AMMO, 0 INJURED, 0 CAS. CONTACTS none."] call hemtt_fnc_assertEq;
+    [_text, "Task: none. Group of 2 men: 2 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: none."] call hemtt_fnc_assertEq;
 }] call hemtt_fnc_test;
 
 ["group in contact", {
@@ -52,7 +52,7 @@ system1_tests_fnc_delete = {
     private _positions = [[0, 0, 0], [3, -5, 0], [-3, -5, 0], [6, -10, 0], [-6, -10, 0]] apply { _origin vectorAdd _x };
     private _group = [west, "B_Soldier_F", _positions] call system1_tests_fnc_spawn;
     (units _group) params ["_leader", "_noAmmo", "_injured", "_down", "_dead"];
-    // The injured unit has no ammo either: it counts as INJURED all the same.
+    // The injured unit has no ammo either: it counts as injured all the same.
     { removeAllWeapons _x } forEach [_noAmmo, _injured];
     _injured setDamage 0.3;
     _down setUnconscious true;
@@ -74,5 +74,5 @@ system1_tests_fnc_delete = {
     private _text = _group call System1_fnc_collectContext;
     [_group, _enemies] call system1_tests_fnc_delete;
 
-    [_text, "TASK SAD 400m northeast. GRP 1 OK, 1 NO AMMO, 1 INJURED, 2 CAS. CONTACTS 2 inf 150m north, 1 inf 250m east, 1 inf 450m northwest."] call hemtt_fnc_assertEq;
+    [_text, "Task: search and destroy at a point 400 m to the northeast. Group of 5 men: 1 fit, 1 out of ammunition, 1 injured, 2 dead or incapacitated. Known enemies: 2 soldiers 150 m to the north; 1 soldier 250 m to the east; 1 soldier 450 m to the northwest."] call hemtt_fnc_assertEq;
 }] call hemtt_fnc_test;

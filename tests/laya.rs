@@ -37,7 +37,7 @@ fn any_question_sqf_defines_is_passed_through() {
     let options = r#"[["hold","stay in the current position"],["advance","move towards the objective"],["regroup","gather the scattered units"]]"#;
     let call = Call {
         id: 2,
-        state: "TASK MOVE 800m east. GRP 8 OK, 0 NO AMMO, 0 INJURED, 0 CAS. CONTACTS none.",
+        state: "Task: move to a point 800 m to the east. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: none.",
         instructions: "Choose what the group does next.",
         options,
         ..Call::default()
@@ -72,7 +72,7 @@ fn oversized_state_yields_400() {
     let state = format!(
         "{} {}",
         common::STATE,
-        "CONTACTS 2 inf 150m north. ".repeat(20_000)
+        "Known enemies: 2 soldiers 150 m to the north. ".repeat(20_000)
     );
     let call = Call {
         id: 3,

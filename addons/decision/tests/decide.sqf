@@ -4,7 +4,7 @@
 // Needs the decision service at system1_endpoint (Laya on localhost:8000 by default).
 
 ["invalid request is refused", {
-    private _result = "system1" callExtension ["decide", [GVARMAIN(endpoint), GVARMAIN(model), 0, "TASK none.", DECISION_INSTRUCTIONS, [["continue", "keep the current task"]]]];
+    private _result = "system1" callExtension ["decide", [GVARMAIN(endpoint), GVARMAIN(model), 0, "Task: none.", DECISION_INSTRUCTIONS, [["continue", "keep the current task"]]]];
     _result params ["_output", "_code"];
     [_code, 9, _output] call hemtt_fnc_assertEq;
     [(_output find "at least 2") >= 0, _output] call hemtt_fnc_assert;
@@ -18,7 +18,7 @@
     }];
     // Far from the ids the decision loop hands out, so applyDecision drops the answer.
     private _id = 900001;
-    private _state = "TASK SAD 400m northeast. GRP 1 OK, 1 NO AMMO, 1 INJURED, 5 CAS. CONTACTS 2 inf 150m north.";
+    private _state = "Task: search and destroy at a point 400 m to the northeast. Group of 8 men: 1 fit, 1 out of ammunition, 1 injured, 5 dead or incapacitated. Known enemies: 2 soldiers 150 m to the north.";
 
     private _result = ["decide", [GVARMAIN(endpoint), GVARMAIN(model), _id, _state, DECISION_INSTRUCTIONS, DECISION_OPTIONS]] call System1_fnc_call;
     [_result, "OK"] call hemtt_fnc_assertEq;

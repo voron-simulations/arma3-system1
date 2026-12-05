@@ -1,28 +1,41 @@
 # Context format
 
-`System1_fnc_collectContext` renders a group's situation into the text sent as `state` to the decision service.
+`System1_fnc_collectContext` renders a group's situation as three plain sentences, sent as `state` to the decision
+service.
 
 ```
-TASK SAD 400m northeast. GRP 4 OK, 1 NO AMMO, 1 INJURED, 2 CAS. CONTACTS 2 inf 200m west, 1 armor 400m northwest, 4 inf 400m east, 5 inf 400m west.
+Task: search and destroy at a point 400 m to the northeast. Group of 8 men: 4 fit, 1 out of ammunition, 1 injured, 2 dead or incapacitated. Known enemies: 2 soldiers 200 m to the west; 4 soldiers 400 m to the east; 5 soldiers 400 m to the west; 1 tank 400 m to the northwest.
 ```
 
-| Part | Content |
+| Sentence | Content |
 | --- | --- |
-| `TASK` | Current waypoint type, distance and direction; `TASK none.` without a waypoint |
-| `GRP` | Units by status, as below |
-| `CONTACTS` | Known enemies counted by category, distance and direction, as `count category distance direction`, nearest first; `CONTACTS none.` without any |
+| `Task:` | The current waypoint as an action, distance and direction; `Task: none.` without a waypoint |
+| `Group of` | The units Arma lists in the group, by status as below, zero counts included |
+| `Known enemies:` | Known enemies counted by kind, distance and direction, nearest first and separated by `;`; `Known enemies: none.` without any |
 
-`GRP` counts each unit once, under the first status that applies, so the four numbers add up to the units Arma
-lists in the group. Arma drops a dead unit from the group a while after it dies, and it leaves `CAS` then.
+The action is `move to` for a `MOVE` waypoint, `search and destroy at` for `SAD`, and the waypoint type in lower case
+followed by `at` for any other.
+
+The group sentence counts each unit once, under the first status that applies, so the four numbers add up to the
+group. Arma drops a dead unit from the group a while after it dies, and it leaves the count then.
 
 | Status | Unit |
 | --- | --- |
-| `CAS` | Dead, or incapacitated (`lifeState`) |
-| `INJURED` | Any damage |
-| `NO AMMO` | No ammo left (`someAmmo`) |
-| `OK` | None of the above |
+| `dead or incapacitated` | Dead, or incapacitated (`lifeState`) |
+| `injured` | Any damage |
+| `out of ammunition` | No ammo left (`someAmmo`) |
+| `fit` | None of the above |
 
 - Distances are rounded to 50 m; directions are absolute (world) bearings from the leader, snapped to 8 compass
   points (`north` … `northwest`).
-- A context over the model's 4096-token limit gets an `error` callback and no decision that tick.
-- `category` is one of `inf`, `armor`, `air`, `static`, `veh`, `other`.
+- An enemy's kind is `soldier`, `tank`, `aircraft`, `static weapon`, `vehicle` or `other contact`, plural when
+  the count is not 1.
+- A context longer than the model accepts gets an `error` callback and no decision that tick; Laya's limit is 4096
+  tokens.
+
+## Why plain sentences
+
+In ablation runs over staged situations, Clef Flash chose better from these sentences than from a terse
+`TASK … GRP … CONTACTS` form, and worse when the zero counts were left out (`Group of 8 men, all fit.`). With the
+current option descriptions, listing the enemies first, one sentence per line, or giving each enemy's bearing
+relative to the objective did no better.
