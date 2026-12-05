@@ -35,7 +35,7 @@ group. Arma drops a dead unit from the group a while after it dies, and it leave
 
 ## Why plain sentences
 
-In ablation runs over staged situations, Clef Flash chose better from these sentences than from a terse
+In [ablation runs](../guides/model-evaluation.md) over staged situations, Clef Flash chose better from these sentences than from a terse
 `TASK … GRP … CONTACTS` form, and worse when the zero counts were left out (`Group of 8 men, all fit.`). With the
 current option descriptions, listing the enemies first, one sentence per line, or giving each enemy's bearing
 relative to the objective did no better.
