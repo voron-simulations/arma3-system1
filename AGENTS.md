@@ -17,6 +17,6 @@ Arma 3 addon: SQF (`addons/`, HEMTT) and a Rust extension (`src/`, arma-rs). Lay
 - In SQF `[a, b] select cond` evaluates both branches; use `if` when one would fail, e.g. divide by zero.
 - Function tag is `System1` (`System1_fnc_*`); CBA settings are `system1_*`.
 - `unwrap`/`expect` are denied outside tests (`[workspace.lints.clippy]`; tests exempt via `clippy.toml`).
-- `tests/laya.rs` tests are `#[ignore]`d and need Laya on `localhost:8000`; run Laya only as its Docker image,
-  never from source (CI's `live-laya` job runs it on CPU).
+- `tests/laya.rs` and `tests/model.rs` tests are `#[ignore]`d and need Laya on `localhost:8000`; run Laya only as
+  its Docker image, never from source (CI's `live-laya` job runs it on CPU).
 - `hemtt` needs a git commit to run.

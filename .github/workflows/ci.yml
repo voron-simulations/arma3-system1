@@ -171,7 +171,7 @@ jobs:
           cache-targets: false
 
       - name: Run live tests
-        run: cargo test --test laya -- --ignored
+        run: cargo test --test laya --test model -- --ignored
 
       - name: Laya logs
         if: failure()

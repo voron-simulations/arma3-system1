@@ -41,40 +41,38 @@ system1_tests_fnc_delete = {
 ["quiet group", {
     private _origin = call system1_tests_fnc_origin;
     private _group = [west, "B_Soldier_F", [_origin, _origin vectorAdd [0, -5, 0]]] call system1_tests_fnc_spawn;
-    _group setVariable [QGVAR(initialRounds), _group call System1_fnc_countRounds];
-
     private _text = _group call System1_fnc_collectContext;
     [_group] call system1_tests_fnc_delete;
 
-    [_text, "TASK none. GRP 2/2 alive, 0 wnd, hp 100%. CAS 0. AMMO 100%. CONTACTS none."] call hemtt_fnc_assertEq;
+    [_text, "TASK none. GRP 2 OK, 0 NO AMMO, 0 INJURED, 0 CAS. CONTACTS none."] call hemtt_fnc_assertEq;
 }] call hemtt_fnc_test;
 
 ["group in contact", {
     private _origin = call system1_tests_fnc_origin;
-    private _group = [west, "B_Soldier_F", [_origin, _origin vectorAdd [3, -5, 0], _origin vectorAdd [-3, -5, 0]]] call system1_tests_fnc_spawn;
-    (units _group) params ["_leader", "_wounded", "_dead"];
-    _wounded setDamage 0.3;
+    private _positions = [[0, 0, 0], [3, -5, 0], [-3, -5, 0], [6, -10, 0], [-6, -10, 0]] apply { _origin vectorAdd _x };
+    private _group = [west, "B_Soldier_F", _positions] call system1_tests_fnc_spawn;
+    (units _group) params ["_leader", "_noAmmo", "_injured", "_down", "_dead"];
+    // The injured unit has no ammo either: it counts as INJURED all the same.
+    { removeAllWeapons _x } forEach [_noAmmo, _injured];
+    _injured setDamage 0.3;
+    _down setUnconscious true;
     _dead setDamage 1;
-    _group setVariable [QGVAR(initialSize), 4];
-    // Twice what the survivors carry: 50%.
-    _group setVariable [QGVAR(initialRounds), 2 * (_group call System1_fnc_countRounds)];
 
     // 410 m rounds to 400 m; 45 degrees is northeast.
     private _wp = _group addWaypoint [_leader getPos [410, 45], 0];
     _wp setWaypointType "SAD";
     _group setCurrentWaypoint _wp;
 
-    // Listed out of distance order, and off the 50 m and compass grid, to exercise sorting and rounding.
+    // Listed out of distance order, and off the 50 m and compass grid, to exercise sorting and rounding;
+    // the two to the north round alike and share a bucket.
     // All within 500 m: reveal has no effect beyond that on the test world.
-    private _enemies = [east, "O_Soldier_F", [_leader getPos [460, 300], _leader getPos [160, 10], _leader getPos [260, 90]]] call system1_tests_fnc_spawn;
+    private _enemyPositions = [[460, 300], [160, 10], [260, 90], [140, 350]] apply { _leader getPos _x };
+    private _enemies = [east, "O_Soldier_F", _enemyPositions] call system1_tests_fnc_spawn;
     { _leader reveal [_x, 4] } forEach units _enemies;
     sleep 1;
 
-    private _maxContacts = GVARMAIN(maxContacts);
-    GVARMAIN(maxContacts) = 2;
     private _text = _group call System1_fnc_collectContext;
-    GVARMAIN(maxContacts) = _maxContacts;
     [_group, _enemies] call system1_tests_fnc_delete;
 
-    [_text, "TASK SAD 400m northeast. GRP 2/4 alive, 1 wnd, hp 85%. CAS 2. AMMO 50%. CONTACTS inf 150m north, inf 250m east (+1 more)."] call hemtt_fnc_assertEq;
+    [_text, "TASK SAD 400m northeast. GRP 1 OK, 1 NO AMMO, 1 INJURED, 2 CAS. CONTACTS 2 inf 150m north, 1 inf 250m east, 1 inf 450m northwest."] call hemtt_fnc_assertEq;
 }] call hemtt_fnc_test;

@@ -18,7 +18,7 @@
     }];
     // Far from the ids the decision loop hands out, so applyDecision drops the answer.
     private _id = 900001;
-    private _state = "TASK SAD 400m northeast. GRP 2/8 alive, 1 wnd, hp 85%. CAS 6. AMMO 45%. CONTACTS inf 150m north.";
+    private _state = "TASK SAD 400m northeast. GRP 1 OK, 1 NO AMMO, 1 INJURED, 5 CAS. CONTACTS 2 inf 150m north.";
 
     private _result = ["decide", [GVARMAIN(endpoint), GVARMAIN(model), _id, _state, DECISION_INSTRUCTIONS, DECISION_OPTIONS]] call System1_fnc_call;
     [_result, "OK"] call hemtt_fnc_assertEq;

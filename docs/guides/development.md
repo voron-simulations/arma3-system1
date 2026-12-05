@@ -31,18 +31,25 @@ hemtt test
 
 ## Laya tests
 
-`tests/laya.rs` runs `decide` against Laya on `localhost:8000`; its tests are `#[ignore]`d so `cargo test` works
-without it. The SQF round trip test needs it too. Start an ephemeral Laya container, as the `live-laya` CI job does on CPU; add `--gpus all` where the
-NVIDIA container runtime is installed. The model loads before the port opens.
+Two test files run `decide` against Laya on `localhost:8000`; their tests are `#[ignore]`d so `cargo test` works
+without it.
+
+| File | Checks |
+| --- | --- |
+| `tests/laya.rs` | The extension and the service work together: callbacks, ordering, errors |
+| `tests/model.rs` | The model's choice for staged situations, asked the question SQF asks |
+
+The SQF round trip test needs Laya too. Start an ephemeral Laya container, as the `live-laya` CI job does on CPU;
+add `--gpus all` where the NVIDIA container runtime is installed. The model loads before the port opens.
 
 ```sh
 docker run -d --rm --name laya --read-only --tmpfs /tmp:rw,nosuid,nodev,size=1g   --cap-drop=ALL --security-opt=no-new-privileges -p 127.0.0.1:8000:8000 ghcr.io/darkwanderer/laya:latest
 until curl -sf http://127.0.0.1:8000/healthz; do sleep 2; done
-cargo test --test laya -- --ignored
+cargo test --test laya --test model -- --ignored
 docker stop laya
 ```
 
 ## Running in game
 
 Endpoint errors, 4xx included, are shown as script errors and written to the server RPT; the loop retries on the
-next tick. To provoke a 400, set `system1_maxContacts` to 50 in a large fight.
+next tick.

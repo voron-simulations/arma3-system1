@@ -3,39 +3,12 @@
 
 mod common;
 
-use common::{Call, next_callback};
-use serde_json::Value;
+use common::{Call, Decision, next_callback, parse_decision};
 use std::collections::BTreeSet;
 use std::time::Duration;
 
 // Generous enough for CPU inference in CI.
 const WAIT: Duration = Duration::from_secs(60);
-
-/// A `decision` callback's data, parsed; panics on an `error` callback.
-struct Decision {
-    id: u64,
-    choice: String,
-    probabilities: Vec<(String, f64)>,
-    confidence: f64,
-}
-
-fn parse_decision((func, data): (String, String)) -> Decision {
-    assert_eq!(func, "decision", "{data}");
-    let parse = || -> Option<Decision> {
-        let v: Value = serde_json::from_str(&data).ok()?;
-        Some(Decision {
-            id: v[0].as_u64()?,
-            choice: v[1].as_str()?.to_owned(),
-            probabilities: v[2]
-                .as_array()?
-                .iter()
-                .map(|p| Some((p[0].as_str()?.to_owned(), p[1].as_f64()?)))
-                .collect::<Option<_>>()?,
-            confidence: v[3].as_f64()?,
-        })
-    };
-    parse().unwrap_or_else(|| panic!("malformed decision callback: {data}"))
-}
 
 fn names(d: &Decision) -> Vec<&str> {
     d.probabilities.iter().map(|(n, _)| n.as_str()).collect()
@@ -64,7 +37,7 @@ fn any_question_sqf_defines_is_passed_through() {
     let options = r#"[["hold","stay in the current position"],["advance","move towards the objective"],["regroup","gather the scattered units"]]"#;
     let call = Call {
         id: 2,
-        state: "TASK MOVE 800m east. GRP 8/8 alive, 0 wnd, hp 100%. CAS 0. AMMO 100%. CONTACTS none.",
+        state: "TASK MOVE 800m east. GRP 8 OK, 0 NO AMMO, 0 INJURED, 0 CAS. CONTACTS none.",
         instructions: "Choose what the group does next.",
         options,
         ..Call::default()
@@ -99,7 +72,7 @@ fn oversized_state_yields_400() {
     let state = format!(
         "{} {}",
         common::STATE,
-        "CONTACTS inf 150m north. ".repeat(20_000)
+        "CONTACTS 2 inf 150m north. ".repeat(20_000)
     );
     let call = Call {
         id: 3,

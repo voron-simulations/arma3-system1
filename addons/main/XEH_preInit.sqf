@@ -19,10 +19,4 @@
     "System1", [5, 300, 30, 0], 1
 ] call CBA_fnc_addSetting;
 
-[
-    QGVARMAIN(maxContacts), "SLIDER",
-    ["Max contacts", "Contacts listed in the model context; the model rejects oversized contexts"],
-    "System1", [1, 50, 8, 0], 1
-] call CBA_fnc_addSetting;
-
 INFO("PreInit finished");

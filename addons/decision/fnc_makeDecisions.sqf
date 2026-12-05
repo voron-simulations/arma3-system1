@@ -23,8 +23,6 @@ private _id = GVAR(nextId);
 GVAR(nextId) = _id + 1;
 GVAR(groups) set [_id, _group];
 _group setVariable [QGVAR(id), _id];
-_group setVariable [QGVAR(initialSize), count (units _group select { alive _x })];
-_group setVariable [QGVAR(initialRounds), _group call FUNCMAIN(countRounds)];
 
 while { units _group findIf { alive _x } >= 0 } do {
     sleep GVARMAIN(interval);

@@ -4,11 +4,13 @@
 #![allow(dead_code)]
 
 use arma_rs::{IntoArma, testing::Extension, testing::Result as Handled};
+use serde_json::Value;
 use std::time::Duration;
 
 /// The `system1_model` CBA setting's default.
 pub const MODEL: &str = "convaiinnovations/laya-multilingual";
-pub const STATE: &str = "TASK SAD 400m northeast. GRP 2/8 alive, 1 wnd, hp 85%. CAS 6. AMMO 45%. CONTACTS inf 150m north.";
+pub const STATE: &str =
+    "TASK SAD 400m northeast. GRP 1 OK, 1 NO AMMO, 1 INJURED, 5 CAS. CONTACTS 2 inf 150m north.";
 pub const INSTRUCTIONS: &str = "Choose the infantry group's next action given its state.";
 /// As SQF's `str` renders `DECISION_OPTIONS`.
 pub const OPTIONS: &str = r#"[["continue","keep the current task"],["retreat","withdraw from the contacts"],["flank","maneuver around the contacts"]]"#;
@@ -88,6 +90,32 @@ pub fn next_callback(extension: &Extension, wait: Duration) -> (String, String) 
         Handled::Ok(v) => v,
         other => panic!("no callback received: {other:?}"),
     }
+}
+
+/// A `decision` callback's data, parsed; panics on an `error` callback.
+pub struct Decision {
+    pub id: u64,
+    pub choice: String,
+    pub probabilities: Vec<(String, f64)>,
+    pub confidence: f64,
+}
+
+pub fn parse_decision((func, data): (String, String)) -> Decision {
+    assert_eq!(func, "decision", "{data}");
+    let parse = || -> Option<Decision> {
+        let v: Value = serde_json::from_str(&data).ok()?;
+        Some(Decision {
+            id: v[0].as_u64()?,
+            choice: v[1].as_str()?.to_owned(),
+            probabilities: v[2]
+                .as_array()?
+                .iter()
+                .map(|p| Some((p[0].as_str()?.to_owned(), p[1].as_f64()?)))
+                .collect::<Option<_>>()?,
+            confidence: v[3].as_f64()?,
+        })
+    };
+    parse().unwrap_or_else(|| panic!("malformed decision callback: {data}"))
 }
 
 /// Whether any callback arrives within `wait`.
