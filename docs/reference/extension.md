@@ -11,7 +11,7 @@ through `System1_fnc_call`. Why it is built this way: [layers](../architecture/l
 
 | Argument | Type | Rule |
 | --- | --- | --- |
-| `_endpoint` | STRING | `http://` or `https://` base URL with a host; `/api/alpha/decisions` is appended |
+| `_endpoint` | STRING | `http://` or `https://` URL with a host, path included; posted to as given |
 | `_model` | STRING | Not blank; sent as the request's `model` |
 | `_id` | NUMBER | Non-negative integer, returned unchanged in the callback |
 | `_state` | STRING | Not blank; the situation text ([context format](context-format.md)) |
@@ -35,8 +35,9 @@ probability for one, is an `error` with status 0.
 
 ## Decision service
 
-The extension posts one `choice` question to `{endpoint}/api/alpha/decisions` through the `jev` crate, with a
-10 s timeout. The request body is `model`, `state` and `questions.choice` (`instructions` plus `criteria`, option
+The extension posts one `choice` question to `_endpoint` through the `jev` crate, with a 10 s timeout and no API
+key. Services mount the same request and response at different paths: Laya and OpenRouter at
+`/api/alpha/decisions`, a self-hosted Clef at `/v1/systemone`. The request body is `model`, `state` and `questions.choice` (`instructions` plus `criteria`, option
 name to description).
 
 | Service response | Callback |

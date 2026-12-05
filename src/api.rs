@@ -1,5 +1,5 @@
 //! Client for the decision model endpoint, a System One compatible service
-//! (`POST {base}/api/alpha/decisions`), reached through the `jev` crate.
+//! posted to at the URL SQF configures, reached through the `jev` crate.
 
 use crate::request::DecisionRequest;
 use jev::{ChoiceAnswer, State, TypeSafeClient, TypeSafeError};

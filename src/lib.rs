@@ -28,14 +28,14 @@ pub fn init() -> Extension {
 /// never stalls the game thread.
 fn decide(
     ctx: Context,
-    base_url: String,
+    url: String,
     model: String,
     id: u32,
     state: String,
     instructions: String,
     options: Vec<(String, String)>,
 ) -> Result<&'static str, String> {
-    let request = DecisionRequest::new(&base_url, model, state, instructions, options)
+    let request = DecisionRequest::new(&url, model, state, instructions, options)
         .map_err(|e| format!("invalid decision request: {e}"))?;
     let client = ctx
         .global()

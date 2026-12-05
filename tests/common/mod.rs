@@ -29,7 +29,7 @@ pub struct Call<'a> {
 impl Default for Call<'_> {
     fn default() -> Self {
         Self {
-            url: "http://localhost:8000",
+            url: "http://localhost:8000/api/alpha/decisions",
             model: MODEL,
             id: 1,
             state: STATE,

@@ -8,12 +8,14 @@ use std::time::Duration;
 use system1::init;
 
 const WAIT: Duration = Duration::from_secs(15);
+// Not Laya's path, to show the endpoint is posted to as given.
+const PATH: &str = "/v1/systemone";
 
 const OK_BODY: &str = r#"{"id":"x","model":"convaiinnovations/laya-multilingual","answers":{"choice":{"choice":"flank","probabilities":{"continue":0.2,"flank":0.5,"retreat":0.3},"confidence":0.14}},"usage":{"input_tokens":40,"output_tokens":0}}"#;
 
-fn decide(url: &str, id: u32) -> (String, String) {
+fn decide(server: &str, id: u32) -> (String, String) {
     Call {
-        url,
+        url: &format!("{server}{PATH}"),
         id,
         ..Call::default()
     }
@@ -34,7 +36,7 @@ fn assert_rejected(call: Call, reason: &str) {
 fn ok_response_becomes_decision_callback() {
     let mut server = mockito::Server::new();
     let mock = server
-        .mock("POST", "/api/alpha/decisions")
+        .mock("POST", PATH)
         .match_body(mockito::Matcher::PartialJson(serde_json::json!({
             "model": MODEL,
             "state": STATE,
@@ -65,7 +67,7 @@ fn ok_response_becomes_decision_callback() {
 fn model_comes_from_sqf() {
     let mut server = mockito::Server::new();
     let mock = server
-        .mock("POST", "/api/alpha/decisions")
+        .mock("POST", PATH)
         .match_body(mockito::Matcher::PartialJson(
             serde_json::json!({"model": "other/model"}),
         ))
@@ -73,7 +75,7 @@ fn model_comes_from_sqf() {
         .create();
 
     let (func, _) = Call {
-        url: &server.url(),
+        url: &format!("{}{PATH}", server.url()),
         model: "other/model",
         ..Call::default()
     }
@@ -113,7 +115,7 @@ fn non_http_endpoint_is_rejected() {
 fn http_400_becomes_error_callback_with_detail() {
     let mut server = mockito::Server::new();
     server
-        .mock("POST", "/api/alpha/decisions")
+        .mock("POST", PATH)
         .with_status(400)
         .with_body(r#"{"error":{"code":400,"message":"question 'decision' needs 120015 tokens, exceeding the model limit of 4096"}}"#)
         .create();
@@ -128,7 +130,7 @@ fn http_400_becomes_error_callback_with_detail() {
 fn http_500_becomes_error_callback() {
     let mut server = mockito::Server::new();
     server
-        .mock("POST", "/api/alpha/decisions")
+        .mock("POST", PATH)
         .with_status(500)
         .with_body("boom")
         .create();
@@ -143,7 +145,7 @@ fn http_500_becomes_error_callback() {
 fn choice_outside_the_options_becomes_status_zero_error() {
     let mut server = mockito::Server::new();
     server
-        .mock("POST", "/api/alpha/decisions")
+        .mock("POST", PATH)
         .with_body(OK_BODY.replace("\"flank\",", "\"charge\","))
         .create();
 

@@ -3,8 +3,8 @@
 // Server-side settings (isGlobal = 1): the decision loop only runs where the group is local.
 [
     QGVARMAIN(endpoint), "EDITBOX",
-    ["Endpoint", "Base URL of the decision model service"],
-    "System1", "http://localhost:8000", 1
+    ["Endpoint", "URL decision requests are posted to, path included"],
+    "System1", "http://localhost:8000/api/alpha/decisions", 1
 ] call CBA_fnc_addSetting;
 
 [

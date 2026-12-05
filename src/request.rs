@@ -4,9 +4,6 @@
 use std::collections::HashSet;
 use std::fmt;
 
-/// Path of the System One decisions endpoint under the configured base URL.
-pub const DECISIONS_PATH: &str = "/api/alpha/decisions";
-
 /// Fewer options than this leaves the model nothing to decide.
 const MIN_OPTIONS: usize = 2;
 
@@ -56,13 +53,13 @@ impl DecisionRequest {
     /// `options` are name/description pairs; their order is the order the
     /// answer's probabilities come back in.
     pub fn new(
-        base_url: &str,
+        url: &str,
         model: String,
         state: String,
         instructions: String,
         options: Vec<(String, String)>,
     ) -> Result<Self, InvalidRequest> {
-        let endpoint = endpoint(base_url)?;
+        let endpoint = endpoint(url)?;
         if model.trim().is_empty() {
             return Err(InvalidRequest::EmptyModel);
         }
@@ -115,15 +112,16 @@ impl DecisionRequest {
     }
 }
 
-/// The decisions URL under `base_url`, which SQF supplies as a CBA setting.
-fn endpoint(base_url: &str) -> Result<String, InvalidRequest> {
-    let base = base_url.trim().trim_end_matches('/');
-    let host = base
+/// The decisions URL, which SQF supplies as a CBA setting, used as given:
+/// services mount the same contract at different paths.
+fn endpoint(url: &str) -> Result<String, InvalidRequest> {
+    let trimmed = url.trim();
+    let host = trimmed
         .strip_prefix("http://")
-        .or_else(|| base.strip_prefix("https://"));
+        .or_else(|| trimmed.strip_prefix("https://"));
     match host {
-        Some(h) if !h.is_empty() => Ok(format!("{base}{DECISIONS_PATH}")),
-        _ => Err(InvalidRequest::Endpoint(base_url.to_owned())),
+        Some(h) if !h.is_empty() && !h.starts_with('/') => Ok(trimmed.to_owned()),
+        _ => Err(InvalidRequest::Endpoint(url.to_owned())),
     }
 }
 
@@ -155,7 +153,12 @@ mod tests {
 
     #[test]
     fn accepts_well_formed_request() -> Result<(), InvalidRequest> {
-        let r = request("http://h:8000", "TASK none.", "Pick one.", &["a", "b"])?;
+        let r = request(
+            "http://h:8000/api/alpha/decisions",
+            "TASK none.",
+            "Pick one.",
+            &["a", "b"],
+        )?;
         assert_eq!(r.endpoint(), "http://h:8000/api/alpha/decisions");
         assert_eq!(r.model(), "m");
         assert_eq!(r.state(), "TASK none.");
@@ -165,11 +168,17 @@ mod tests {
     }
 
     #[test]
-    fn endpoint_appends_path_once() -> Result<(), InvalidRequest> {
+    fn endpoint_is_used_as_given() -> Result<(), InvalidRequest> {
         for (url, expected) in [
-            ("http://h:8000", "http://h:8000/api/alpha/decisions"),
-            ("http://h:8000/", "http://h:8000/api/alpha/decisions"),
-            (" https://h/ ", "https://h/api/alpha/decisions"),
+            (
+                "http://h:8000/api/alpha/decisions",
+                "http://h:8000/api/alpha/decisions",
+            ),
+            (
+                "http://127.0.0.1:8080/v1/systemone",
+                "http://127.0.0.1:8080/v1/systemone",
+            ),
+            (" https://h/v1/systemone ", "https://h/v1/systemone"),
         ] {
             assert_eq!(request(url, "s", "i", &["a", "b"])?.endpoint(), expected);
         }

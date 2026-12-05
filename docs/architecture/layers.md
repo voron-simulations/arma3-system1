@@ -24,7 +24,7 @@ sequenceDiagram
     E->>E: validate request
     E-->>L: OK, or error text
     E->>W: spawn
-    W->>S: POST /api/alpha/decisions
+    W->>S: POST endpoint
     S-->>W: choice, probabilities, confidence
     W->>W: validate answer against the options
     W->>C: decision [id, choice, probabilities, confidence] or error [id, status, detail]
