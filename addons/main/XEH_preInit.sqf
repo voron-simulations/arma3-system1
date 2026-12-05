@@ -8,6 +8,12 @@
 ] call CBA_fnc_addSetting;
 
 [
+    QGVARMAIN(model), "EDITBOX",
+    ["Model", "Model name sent to the decision model service"],
+    "System1", "convaiinnovations/laya-multilingual", 1
+] call CBA_fnc_addSetting;
+
+[
     QGVARMAIN(interval), "SLIDER",
     ["Decision interval (s)", "Seconds between decision requests per group"],
     "System1", [5, 300, 30, 0], 1

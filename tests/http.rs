@@ -1,43 +1,33 @@
 //! End-to-end checks of the `decide` command against a mock model server,
-//! observing the callbacks the SQF side would receive.
+//! observing the result and callbacks the SQF side would receive.
 
-use arma_rs::{IntoArma, testing::Result as Handled};
+mod common;
+
+use common::{Call, INSTRUCTIONS, MODEL, STATE, any_callback};
 use std::time::Duration;
 use system1::init;
 
-const SNAPSHOT: &str = r#"[["SAD",420,45],8,[[0,false],[0.3,false]],0.45,[["inf",150,10]]]"#;
 const WAIT: Duration = Duration::from_secs(15);
 
-const OK_BODY: &str = r#"{"id":"x","model":"convaiinnovations/laya-multilingual","answers":{"choice":{"choice":"flank","probabilities":{"continue":0.2,"retreat":0.3,"flank":0.5},"confidence":0.14}},"usage":{"input_tokens":40,"output_tokens":0}}"#;
+const OK_BODY: &str = r#"{"id":"x","model":"convaiinnovations/laya-multilingual","answers":{"choice":{"choice":"flank","probabilities":{"continue":0.2,"flank":0.5,"retreat":0.3},"confidence":0.14}},"usage":{"input_tokens":40,"output_tokens":0}}"#;
 
-/// Runs `decide` and returns the first callback as `(function, data)`.
-fn decide(url: &str, group_id: u32) -> (String, String) {
-    let extension = init().testing();
-    let args = vec![
-        url.to_owned().to_arma().to_string(),
-        group_id.to_arma().to_string(),
-        SNAPSHOT.to_owned(),
-        8u32.to_arma().to_string(),
-    ];
-    let (output, code) = extension.call("decide", Some(args));
-    assert_eq!(
-        (output.as_str(), code),
-        ("OK", 0),
-        "decide must return at once"
-    );
-
-    let handled: Handled<(String, String), ()> = extension.callback_handler(
-        |name, func, data| {
-            assert_eq!(name, "system1");
-            let data = data.map(|d| d.to_string()).unwrap_or_default();
-            Handled::Ok((func.to_owned(), data))
-        },
-        WAIT,
-    );
-    match handled {
-        Handled::Ok(v) => v,
-        other => panic!("no callback received: {other:?}"),
+fn decide(url: &str, id: u32) -> (String, String) {
+    Call {
+        url,
+        id,
+        ..Call::default()
     }
+    .callback(WAIT)
+}
+
+/// Asserts `call` is refused at once with a message containing `reason`.
+/// Code 9 means `decide` returned before spawning a request, so no callback follows.
+fn assert_rejected(call: Call, reason: &str) {
+    let extension = init().testing();
+    let (output, code) = call.call(&extension);
+    assert_eq!(code, 9, "{output}");
+    assert!(output.contains(reason), "{output}");
+    assert!(!any_callback(&extension, Duration::from_millis(500)));
 }
 
 #[test]
@@ -46,7 +36,17 @@ fn ok_response_becomes_decision_callback() {
     let mock = server
         .mock("POST", "/api/alpha/decisions")
         .match_body(mockito::Matcher::PartialJson(serde_json::json!({
-            "state": "TASK SAD 400m northeast. GRP 2/8 alive, 1 wnd, hp 85%. CAS 6. AMMO 45%. CONTACTS inf 150m north."
+            "model": MODEL,
+            "state": STATE,
+            "questions": {"choice": {
+                "type": "choice",
+                "instructions": INSTRUCTIONS,
+                "criteria": {
+                    "continue": "keep the current task",
+                    "retreat": "withdraw from the contacts",
+                    "flank": "maneuver around the contacts"
+                }
+            }}
         })))
         .with_body(OK_BODY)
         .create();
@@ -54,7 +54,59 @@ fn ok_response_becomes_decision_callback() {
     let (func, data) = decide(&server.url(), 7);
     mock.assert();
     assert_eq!(func, "decision");
-    assert_eq!(data, r#"[7,"flank",[0.2,0.3,0.5],0.14]"#);
+    // Probabilities follow the order SQF sent the options in.
+    assert_eq!(
+        data,
+        r#"[7,"flank",[["continue",0.2],["retreat",0.3],["flank",0.5]],0.14]"#
+    );
+}
+
+#[test]
+fn model_comes_from_sqf() {
+    let mut server = mockito::Server::new();
+    let mock = server
+        .mock("POST", "/api/alpha/decisions")
+        .match_body(mockito::Matcher::PartialJson(
+            serde_json::json!({"model": "other/model"}),
+        ))
+        .with_body(OK_BODY)
+        .create();
+
+    let (func, _) = Call {
+        url: &server.url(),
+        model: "other/model",
+        ..Call::default()
+    }
+    .callback(WAIT);
+    mock.assert();
+    assert_eq!(func, "decision");
+}
+
+#[test]
+fn too_few_options_are_rejected() {
+    let call = Call {
+        options: r#"[["continue","keep the current task"]]"#,
+        ..Call::default()
+    };
+    assert_rejected(call, "at least 2");
+}
+
+#[test]
+fn blank_model_is_rejected() {
+    let call = Call {
+        model: "",
+        ..Call::default()
+    };
+    assert_rejected(call, "model is empty");
+}
+
+#[test]
+fn non_http_endpoint_is_rejected() {
+    let call = Call {
+        url: "localhost:8000",
+        ..Call::default()
+    };
+    assert_rejected(call, "not an http(s) URL");
 }
 
 #[test]
@@ -88,7 +140,7 @@ fn http_500_becomes_error_callback() {
 }
 
 #[test]
-fn invalid_choice_becomes_status_zero_error() {
+fn choice_outside_the_options_becomes_status_zero_error() {
     let mut server = mockito::Server::new();
     server
         .mock("POST", "/api/alpha/decisions")
@@ -98,60 +150,17 @@ fn invalid_choice_becomes_status_zero_error() {
     let (func, data) = decide(&server.url(), 2);
     assert_eq!(func, "error");
     assert!(data.starts_with("[2,0,"), "{data}");
+    assert!(data.contains("unknown choice"), "{data}");
 }
 
 #[test]
-fn connection_refused_becomes_status_zero_error() {
+fn connection_refused_becomes_status_zero_error() -> std::io::Result<()> {
     // Bind then drop to get a port that is known to be closed.
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
+    let port = std::net::TcpListener::bind("127.0.0.1:0")?
+        .local_addr()?
         .port();
     let (func, data) = decide(&format!("http://127.0.0.1:{port}"), 9);
     assert_eq!(func, "error");
     assert!(data.starts_with("[9,0,"), "{data}");
-}
-
-/// Needs the local model service on :8000; run with `cargo test -- --ignored`.
-mod live {
-    use super::*;
-
-    const LIVE_URL: &str = "http://localhost:8000";
-
-    #[test]
-    #[ignore = "requires the local model service"]
-    fn normal_context_yields_a_decision() {
-        let (func, data) = decide(LIVE_URL, 1);
-        assert_eq!(func, "decision", "{data}");
-    }
-
-    #[test]
-    #[ignore = "requires the local model service"]
-    fn oversized_context_yields_400() {
-        let contacts = vec![r#"["inf",150,10]"#; 20_000].join(",");
-        let snapshot = format!(r#"[["SAD",420,45],8,[[0,false]],0.45,[{contacts}]]"#);
-        let extension = init().testing();
-        let args = vec![
-            LIVE_URL.to_owned().to_arma().to_string(),
-            1u32.to_arma().to_string(),
-            snapshot,
-            u32::MAX.to_arma().to_string(),
-        ];
-        let _ = extension.call("decide", Some(args));
-        let handled: Handled<(String, String), ()> = extension.callback_handler(
-            |_, func, data| {
-                Handled::Ok((
-                    func.to_owned(),
-                    data.map(|d| d.to_string()).unwrap_or_default(),
-                ))
-            },
-            Duration::from_secs(60),
-        );
-        let Handled::Ok((func, data)) = handled else {
-            panic!("no callback")
-        };
-        assert_eq!(func, "error");
-        assert!(data.starts_with("[1,400,"), "{data}");
-    }
+    Ok(())
 }

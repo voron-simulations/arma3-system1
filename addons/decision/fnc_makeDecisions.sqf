@@ -35,8 +35,8 @@ while { units _group findIf { alive _x } >= 0 } do {
     if ((leader _group) targets [true] isEqualTo []) then { continue };
 
     _group setVariable [QGVAR(inFlight), true];
-    private _snapshot = _group call FUNCMAIN(collectContext);
-    private _result = ["decide", [GVARMAIN(endpoint), _id, _snapshot, GVARMAIN(maxContacts)]] call System1_fnc_call;
+    private _state = _group call FUNCMAIN(collectContext);
+    private _result = ["decide", [GVARMAIN(endpoint), GVARMAIN(model), _id, _state, DECISION_INSTRUCTIONS, DECISION_OPTIONS]] call System1_fnc_call;
     // fnc_call returns the extension result, "OK" when the request was accepted.
     if (_result isNotEqualTo "OK") then { _group setVariable [QGVAR(inFlight), false] };
 };
