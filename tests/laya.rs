@@ -7,7 +7,7 @@ use common::{Call, Decision, next_callback, parse_decision};
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-// Generous enough for CPU inference in CI.
+// Generous enough for CPU inference.
 const WAIT: Duration = Duration::from_secs(60);
 
 fn names(d: &Decision) -> Vec<&str> {

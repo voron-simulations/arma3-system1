@@ -32,15 +32,15 @@ hemtt test
 ## Laya tests
 
 Two test files run `decide` against Laya on `localhost:8000`; their tests are `#[ignore]`d so `cargo test` works
-without it.
+without it, and they don't run in CI.
 
 | File | Checks |
 | --- | --- |
 | `tests/laya.rs` | The extension and the service work together: callbacks, ordering, errors |
 | `tests/model.rs` | The model's choice for staged situations, asked the question SQF asks |
 
-The SQF round trip test needs Laya too. Start an ephemeral Laya container, as the `live-laya` CI job does on CPU;
-add `--gpus all` where the NVIDIA container runtime is installed. The model loads before the port opens.
+The SQF round trip test needs Laya too. Start an ephemeral Laya container; it runs on CPU, or add `--gpus all`
+where the NVIDIA container runtime is installed. The model loads before the port opens.
 
 ```sh
 docker run -d --rm --name laya --read-only --tmpfs /tmp:rw,nosuid,nodev,size=1g   --cap-drop=ALL --security-opt=no-new-privileges -p 127.0.0.1:8000:8000 ghcr.io/darkwanderer/laya:latest

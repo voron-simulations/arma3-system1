@@ -7,7 +7,7 @@ mod common;
 use common::{Call, parse_decision};
 use std::time::Duration;
 
-// Generous enough for CPU inference in CI.
+// Generous enough for CPU inference.
 const WAIT: Duration = Duration::from_secs(60);
 
 fn assert_choice(id: u32, state: &str, expected: &str) {
