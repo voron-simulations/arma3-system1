@@ -1470,7 +1470,6 @@ dependencies = [
  "arma-rs",
  "jev",
  "mockito",
- "serde",
  "serde_json",
 ]
 

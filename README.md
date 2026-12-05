@@ -1,47 +1,42 @@
 # System1
 
-Proof-of-concept Arma 3 addon that lets an AI group ask a local decision model what to do next
-(`continue`, `retreat` or `flank`) and acts on the answer with waypoints.
+Arma 3 addon that lets an AI group ask a local decision model what to do next and acts on the answer.
 
-Linux dedicated server only (`system1_x64.so`). Requires [CBA_A3](https://github.com/CBATeam/CBA_A3)
-and a System One compatible model service such as [Laya](https://github.com/DarkWanderer/laya) (`POST {endpoint}/api/alpha/decisions`, used via the `jev` crate; see [docs/context-format.md](docs/context-format.md)).
+## Problem
 
-## Usage
+Scripted AI groups keep following their waypoints however a fight goes. System1 describes a group's situation in
+a line of text, asks a System One compatible model service, such as Laya, whether to `continue`, `retreat` or
+`flank`, and gives the group a waypoint for the answer.
 
-1. Load `@system1` and CBA on the dedicated server, and copy `system1_x64.so` next to the server executable
-   (hemtt packs it into the release zip).
-2. On an AI group that is local to the server, near enemies:
+## Quickstart
+
+Windows or Linux server (`system1_x64.dll` / `system1_x64.so`), with CBA_A3 loaded.
+
+1. Start the model service on the server:
+
+   ```sh
+   docker run -d --name laya -p 127.0.0.1:8000:8000 ghcr.io/darkwanderer/laya:latest
+   ```
+
+2. Load `@system1` (the release zip includes both libraries) and CBA.
+3. Start the loop on an AI group local to the server:
 
    ```sqf
    [group this] spawn System1_fnc_makeDecisions;
    ```
 
-   The loop runs until every unit of the group is dead. Each tick it skips if the group knows no enemies
-   or its previous request is still in flight.
-3. Watch the server RPT: every decision is logged with its probabilities and confidence, and the group
-   gets a `system1_maneuver` waypoint for `retreat` / `flank`.
+   It runs until the whole group is dead, skipping ticks with no known enemies or a request still in flight.
+4. Watch the server RPT: each decision is logged with its probabilities and confidence, and `retreat` / `flank`
+   add a `system1_maneuver` waypoint.
 
-Endpoint errors (including 4xx) are shown as script errors and written to the RPT; the loop retries on
-the next tick. To provoke a 400, set `system1_maxContacts` very high in a large fight.
+## Documentation
 
-### CBA settings (server)
+[docs/README.md](docs/README.md)
 
-| Setting | Default | |
-| --- | --- | --- |
-| `system1_endpoint` | `http://localhost:8000` | Base URL of the model service |
-| `system1_interval` | 30 | Seconds between decisions per group |
-| `system1_maxContacts` | 8 | Contacts listed in the context (the model rejects contexts over 4096 tokens) |
+## Contributing
 
-## Development
+[docs/guides/development.md](docs/guides/development.md) and [AGENTS.md](AGENTS.md)
 
-```sh
-cargo fmt --check
-cargo clippy --all-targets -- -D clippy::unwrap_used -D clippy::expect_used
-cargo test
-cargo test -- --ignored      # live tests; needs the model service on localhost:8000
-cargo llvm-cov               # coverage
-cargo build --release && cp target/release/libsystem1.so system1_x64.so
-hemtt check && hemtt build   # hemtt needs at least one git commit
-```
+## License
 
-See [AGENTS.md](AGENTS.md) and [adr/0001-async-decision-callback.md](adr/0001-async-decision-callback.md).
+[MIT](LICENSE)

@@ -4,9 +4,13 @@ members = ["."]
 [workspace.dependencies]
 arma-rs = "1.13.0"
 mockito = "1.7.2"
-serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
 jev = "0.1.2"
+
+[workspace.lints.clippy]
+# Tests are exempt through clippy.toml.
+unwrap_used = "deny"
+expect_used = "deny"
 
 [package]
 authors = ["DarkWanderer <elquentaro@gmail.com>"]
@@ -14,15 +18,17 @@ edition = "2024"
 name = "system1"
 version = "0.1.0"
 
+[lints]
+workspace = true
+
 [lib]
 crate-type = ["cdylib", "rlib"]
 name = "system1"
 
 [dependencies]
 arma-rs = { workspace = true }
-serde = { workspace = true }
 serde_json = { workspace = true }
-jev = "0.1.2"
+jev = { workspace = true }
 
 [dev-dependencies]
 mockito = { workspace = true }

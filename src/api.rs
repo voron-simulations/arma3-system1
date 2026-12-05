@@ -1,57 +1,19 @@
 //! Client for the decision model endpoint, a System One compatible service
-//! (`POST {base}/api/alpha/decisions`), reached through the `jev` crate.
+//! posted to at the URL SQF configures, reached through the `jev` crate.
 
+use crate::request::DecisionRequest;
 use jev::{ChoiceAnswer, State, TypeSafeClient, TypeSafeError};
 use std::fmt;
 use std::time::Duration;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
-/// The only model the local Laya service accepts.
-const MODEL: &str = "convaiinnovations/laya-multilingual";
-
-const DECISIONS_PATH: &str = "/api/alpha/decisions";
-
-const INSTRUCTIONS: &str = "Choose the infantry group's next action given its state.";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Decision {
-    Continue,
-    Retreat,
-    Flank,
-}
-
-impl Decision {
-    /// Order of [`Prediction::probabilities`].
-    pub const ALL: [Decision; 3] = [Decision::Continue, Decision::Retreat, Decision::Flank];
-
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Decision::Continue => "continue",
-            Decision::Retreat => "retreat",
-            Decision::Flank => "flank",
-        }
-    }
-
-    /// Shown to the model next to the option name.
-    const fn description(self) -> &'static str {
-        match self {
-            Decision::Continue => "keep the current task",
-            Decision::Retreat => "withdraw from the contacts",
-            Decision::Flank => "maneuver around the contacts",
-        }
-    }
-
-    fn parse(name: &str) -> Option<Decision> {
-        Decision::ALL.into_iter().find(|d| d.as_str() == name)
-    }
-}
-
+/// The model's answer, checked against the options it was asked about.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Prediction {
-    pub decision: Decision,
-    /// In [`Decision::ALL`] order.
-    pub probabilities: [f64; 3],
+pub struct Answer {
+    pub choice: String,
+    /// Option name and probability, in the order the options were sent.
+    pub probabilities: Vec<(String, f64)>,
     pub confidence: f64,
 }
 
@@ -106,18 +68,28 @@ impl From<TypeSafeError> for ApiError {
     }
 }
 
-fn parse_prediction(answer: &ChoiceAnswer) -> Result<Prediction, ApiError> {
-    let decision = Decision::parse(&answer.choice)
-        .ok_or_else(|| ApiError::Parse(format!("unknown choice {:?}", answer.choice)))?;
-    let mut probabilities = [0.0; 3];
-    for (slot, d) in probabilities.iter_mut().zip(Decision::ALL) {
-        *slot = *answer
-            .probabilities
-            .get(d.as_str())
-            .ok_or_else(|| ApiError::Parse(format!("no probability for {:?}", d.as_str())))?;
+/// Rejects an answer that picks an option SQF did not offer or leaves one
+/// without a probability, so SQF only ever sees its own option names.
+fn check_answer(request: &DecisionRequest, answer: ChoiceAnswer) -> Result<Answer, ApiError> {
+    let options = request.options();
+    if !options.iter().any(|(name, _)| *name == answer.choice) {
+        return Err(ApiError::Parse(format!(
+            "unknown choice {:?}",
+            answer.choice
+        )));
     }
-    Ok(Prediction {
-        decision,
+    let probabilities = options
+        .iter()
+        .map(|(name, _)| {
+            answer
+                .probabilities
+                .get(name)
+                .map(|p| (name.clone(), *p))
+                .ok_or_else(|| ApiError::Parse(format!("no probability for {name:?}")))
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(Answer {
+        choice: answer.choice,
         probabilities,
         confidence: answer.confidence,
     })
@@ -148,34 +120,47 @@ fn extract_detail(body: &str) -> String {
     }
 }
 
-/// Shared by every `decide` call so connections are pooled; the endpoint is
-/// set per call because SQF supplies it.
+/// Shared by every `decide` call so connections are pooled. Endpoint and
+/// model are left empty here because SQF supplies both with each request.
 pub fn new_client() -> Result<TypeSafeClient, ApiError> {
-    Ok(TypeSafeClient::local(DECISIONS_PATH, MODEL)?.with_timeout(TIMEOUT))
+    Ok(TypeSafeClient::local("", "")?.with_timeout(TIMEOUT))
 }
 
-fn endpoint(base_url: &str) -> String {
-    format!("{}{DECISIONS_PATH}", base_url.trim_end_matches('/'))
-}
-
-pub fn predict(
-    client: &TypeSafeClient,
-    base_url: &str,
-    state: &str,
-) -> Result<Prediction, ApiError> {
-    let criteria = Decision::ALL.map(|d| (d.as_str(), d.description()));
-    let answer = client.clone().with_endpoint(endpoint(base_url)).choose(
-        &State::text(state),
-        INSTRUCTIONS,
-        &criteria,
-    )?;
-    parse_prediction(&answer)
+pub fn decide(client: &TypeSafeClient, request: &DecisionRequest) -> Result<Answer, ApiError> {
+    let criteria: Vec<(&str, &str)> = request
+        .options()
+        .iter()
+        .map(|(name, description)| (name.as_str(), description.as_str()))
+        .collect();
+    let answer = client
+        .clone()
+        .with_endpoint(request.endpoint())
+        .with_model(request.model())
+        .choose(
+            &State::text(request.state()),
+            request.instructions(),
+            &criteria,
+        )?;
+    check_answer(request, answer)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeMap;
+    use crate::request::InvalidRequest;
+    use std::error::Error;
+
+    fn request() -> Result<DecisionRequest, InvalidRequest> {
+        DecisionRequest::new(
+            "http://h",
+            "m".into(),
+            "TASK none.".into(),
+            "Pick one.".into(),
+            ["continue", "retreat", "flank"]
+                .map(|n| (n.to_owned(), String::new()))
+                .into(),
+        )
+    }
 
     fn answer(choice: &str, probs: &[(&str, f64)]) -> ChoiceAnswer {
         ChoiceAnswer {
@@ -185,43 +170,48 @@ mod tests {
         }
     }
 
-    const PROBS: [(&str, f64); 3] = [("continue", 0.2), ("retreat", 0.3), ("flank", 0.5)];
+    // Alphabetical, as the service's map arrives, to show the reordering.
+    const PROBS: [(&str, f64); 3] = [("continue", 0.2), ("flank", 0.5), ("retreat", 0.3)];
 
     #[test]
-    fn parses_choice_answer() {
-        let p = parse_prediction(&answer("flank", &PROBS)).unwrap();
-        assert_eq!(p.decision, Decision::Flank);
-        assert_eq!(p.probabilities, [0.2, 0.3, 0.5]);
-        assert_eq!(p.confidence, 0.14);
+    fn keeps_option_order() -> Result<(), Box<dyn Error>> {
+        let a = check_answer(&request()?, answer("flank", &PROBS))?;
+        assert_eq!(a.choice, "flank");
+        assert_eq!(
+            a.probabilities,
+            [("continue", 0.2), ("retreat", 0.3), ("flank", 0.5)]
+                .map(|(n, p)| (n.to_owned(), p))
+                .to_vec()
+        );
+        assert_eq!(a.confidence, 0.14);
+        Ok(())
     }
 
     #[test]
-    fn unknown_choice_is_parse_error() {
+    fn ignores_probabilities_of_unoffered_options() -> Result<(), Box<dyn Error>> {
+        let mut probs = PROBS.to_vec();
+        probs.push(("charge", 0.0));
+        let a = check_answer(&request()?, answer("flank", &probs))?;
+        assert_eq!(a.probabilities.len(), 3);
+        Ok(())
+    }
+
+    #[test]
+    fn unknown_choice_is_parse_error() -> Result<(), Box<dyn Error>> {
         assert!(matches!(
-            parse_prediction(&answer("charge", &PROBS)),
+            check_answer(&request()?, answer("charge", &PROBS)),
             Err(ApiError::Parse(_))
         ));
+        Ok(())
     }
 
     #[test]
-    fn missing_probability_is_parse_error() {
-        let a = ChoiceAnswer {
-            probabilities: BTreeMap::new(),
-            ..answer("flank", &[])
-        };
-        assert!(matches!(parse_prediction(&a), Err(ApiError::Parse(_))));
-    }
-
-    #[test]
-    fn endpoint_appends_path_once() {
-        assert_eq!(
-            endpoint("http://h:8000"),
-            "http://h:8000/api/alpha/decisions"
-        );
-        assert_eq!(
-            endpoint("http://h:8000/"),
-            "http://h:8000/api/alpha/decisions"
-        );
+    fn missing_probability_is_parse_error() -> Result<(), Box<dyn Error>> {
+        assert!(matches!(
+            check_answer(&request()?, answer("flank", &PROBS[..2])),
+            Err(ApiError::Parse(_))
+        ));
+        Ok(())
     }
 
     #[test]
