@@ -2,7 +2,8 @@
 
 /*
  * Applies a decision from the model by inserting a temporary waypoint.
- * Arguments: 0: group id <NUMBER>, 1: choice <STRING>, 2: probabilities [continue, retreat, flank] <ARRAY>, 3: confidence <NUMBER>
+ * Arguments: 0: group id <NUMBER>, 1: choice, one of DECISION_OPTIONS <STRING>,
+ *   2: [option, probability] pairs in DECISION_OPTIONS order <ARRAY>, 3: confidence <NUMBER>
  */
 params ["_id", "_choice", "_probabilities", "_confidence"];
 
