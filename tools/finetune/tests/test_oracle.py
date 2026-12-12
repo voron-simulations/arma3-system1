@@ -132,6 +132,47 @@ def test_beyond_the_objective_is_not_ahead():
     assert not is_ahead(_soldiers(1, 350), task, DOCTRINE)
 
 
+@pytest.mark.parametrize("distance", [0, 50])
+@pytest.mark.parametrize("task_direction", [Compass.NORTH, Compass.SOUTHWEST])
+def test_on_objective_direction_is_ignored(distance, task_direction):
+    task = Task(Waypoint.HOLD, distance, task_direction)
+    # On its waypoint the group has no route: a contact is on the objective if it is close, whatever its bearing.
+    for direction in Compass:
+        assert is_ahead(_soldiers(1, 100, direction), task, DOCTRINE)
+        assert not is_ahead(_soldiers(1, 200, direction), task, DOCTRINE)
+
+
+@pytest.mark.parametrize("waypoint", [Waypoint.HOLD, Waypoint.MOVE, Waypoint.SAD])
+def test_on_objective_only_a_comparable_force_blocks(waypoint):
+    task = Task(waypoint, 0, Compass.NORTH)
+    assert (
+        decide(Scenario(task, Group(8), (_soldiers(2, 100, Compass.SOUTH),)))
+        is Reason.CLEAR
+    )
+    assert (
+        decide(Scenario(task, Group(8), (_soldiers(4, 100, Compass.EAST),)))
+        is Reason.BLOCKED
+    )
+    static = Contact(1, EnemyKind.STATIC_WEAPON, 50, Compass.WEST)
+    assert decide(Scenario(task, Group(8), (static,))) is Reason.STATIC_AHEAD
+    assert (
+        decide(Scenario(task, Group(8), (_soldiers(4, 300, Compass.NORTH),)))
+        is Reason.CLEAR
+    )
+
+
+def test_on_objective_labels_have_margin():
+    # The on-objective cut is the rounding step, not a doctrine threshold, so it does not shrink margins.
+    v = assess(
+        Scenario(
+            Task(Waypoint.GUARD, 50, Compass.EAST),
+            Group(8),
+            (_soldiers(1, 300, Compass.EAST),),
+        )
+    )
+    assert v.label is Label.CONTINUE and v.margin >= 0.15
+
+
 def test_margin_small_near_a_boundary():
     # 4 fit of 8 is exactly half the combat power: the broken rule is on its threshold.
     near = assess(Scenario(NORTH_MOVE, Group(4, 4)))

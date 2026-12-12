@@ -13,7 +13,7 @@ from laya.agent import _verify_compatibility  # noqa: E402
 from safetensors.torch import load_file  # noqa: E402
 
 from finetune import bench, checkpoint, evaluate, question, train  # noqa: E402
-from finetune.generate import Config, generate, write_jsonl  # noqa: E402
+from finetune.generate import Config, generate, read_jsonl, write_jsonl  # noqa: E402
 from finetune.handset import CASES  # noqa: E402
 from finetune.scenario import Label  # noqa: E402
 
@@ -39,6 +39,16 @@ def data(tmp_path_factory):
     out = tmp_path_factory.mktemp("data")
     for split, examples in generate(Config(seed=3, train=48, val=24, test=24)).items():
         write_jsonl(out / f"{split}.jsonl", examples)
+    return out
+
+
+@pytest.fixture(scope="module")
+def overfit_data(tmp_path_factory, data):
+    """Validation on the training examples themselves, so that a few steps reliably beat the base."""
+    out = tmp_path_factory.mktemp("overfit")
+    train_examples = read_jsonl(data / "train.jsonl")[:24]
+    write_jsonl(out / "train.jsonl", train_examples)
+    write_jsonl(out / "val.jsonl", train_examples)
     return out
 
 
@@ -110,8 +120,6 @@ def test_few_steps_lower_the_loss(data, free_gpu):
     torch.manual_seed(0)
     a = evaluate.load_agent(BASE, "cuda")
     mcfg = json.loads((BASE / "rl_agent_config.json").read_text())
-    from finetune.generate import read_jsonl
-
     examples = read_jsonl(data / "train.jsonl")[:16]
     items = [
         train.build_item(a.tok, mcfg, ex.state, ex.label, [2, 0, 1]) for ex in examples
@@ -139,16 +147,18 @@ def test_few_steps_lower_the_loss(data, free_gpu):
     assert torch.equal(temperature, a.model.temperature)
 
 
-def test_train_round_trips_through_laya(data, tmp_path, free_gpu):
-    args = ["--name", "tiny", "--data", str(data), "--out", str(tmp_path / "ckpt"), "--logs", str(tmp_path / "logs"),
-            "--epochs", "1", "--batch-size", "8", "--limit", "24"]  # fmt: skip
+def test_train_round_trips_through_laya(overfit_data, tmp_path, free_gpu):
+    args = ["--name", "tiny", "--data", str(overfit_data), "--out", str(tmp_path / "ckpt"),
+            "--logs", str(tmp_path / "logs"), "--epochs", "2", "--batch-size", "8",
+            "--lr-encoder", "2e-5", "--lr-head", "2e-4"]  # fmt: skip
     assert train.main(args) == 0
     out = tmp_path / "ckpt" / "tiny"
     log = [
         json.loads(line)
         for line in (tmp_path / "logs" / "tiny.jsonl").read_text().splitlines()
     ]
-    assert log[0]["epoch"] == 0 and log[-1]["best"] is True and log[-1]["step"] == 3
+    best = [r for r in log if r.get("best")]
+    assert log[0]["epoch"] == 0 and best and best[-1]["val_accuracy"] > log[0]["val_accuracy"]
 
     assert checkpoint.tensor_layout(
         out / checkpoint.WEIGHTS
@@ -162,7 +172,7 @@ def test_train_round_trips_through_laya(data, tmp_path, free_gpu):
     }
     assert (
         cfg_out["training"]["fine_tuned_from_checkpoint"] is True
-        and cfg_out["training"]["updates"] == 3
+        and cfg_out["training"]["updates"] == best[-1]["step"]
     )
     for d in checkpoint.COPIED_DIRS:
         assert sorted(p.name for p in (out / d).iterdir()) == sorted(
@@ -186,6 +196,17 @@ def test_train_round_trips_through_laya(data, tmp_path, free_gpu):
     assert not torch.equal(
         base_weights["scorer.3.weight"], tuned_weights["scorer.3.weight"]
     )
+
+
+def test_no_checkpoint_when_no_epoch_beats_the_base(data, tmp_path, free_gpu, capsys):
+    # At learning rate 0 the weights stay the base's, so no epoch can beat the epoch-0 validation.
+    args = ["--name", "flat", "--data", str(data), "--out", str(tmp_path / "ckpt"), "--logs", str(tmp_path / "logs"),
+            "--epochs", "1", "--batch-size", "8", "--limit", "16", "--lr-encoder", "0", "--lr-head", "0"]  # fmt: skip
+    assert train.main(args) == 1
+    assert not (tmp_path / "ckpt" / "flat").exists()
+    assert "no epoch beat the base" in capsys.readouterr().err
+    log = [json.loads(line) for line in (tmp_path / "logs" / "flat.jsonl").read_text().splitlines()]
+    assert log[-1]["best"] is False
 
 
 def test_save_rejects_a_different_model(tmp_path):

@@ -8,7 +8,9 @@ either way. Rules, in order:
 2. retreat when the enemies within reach are much stronger than the group, armor counting heavily;
 3. flank when a static weapon, or a comparable force, stands close ahead: near the line to the objective, between
    the group and the objective or on it. On a search and destroy task enemies on the objective are its target, so
-   only a comparable force blocks it; on any other task (a point to reach), even a small force on the route does;
+   only a comparable force blocks it; on any other task (a point to reach), even a small force on the route does.
+   A group on its waypoint (50 m or less) has no route and no meaningful bearing to it: enemies near the waypoint,
+   in any direction, are on the objective, and only a comparable force blocks it, whatever the task;
 4. continue when the enemies within reach are clearly weaker or there are none;
 5. otherwise no option's condition holds (a comparable force close by, not in the way): no label.
 """
@@ -25,6 +27,10 @@ from finetune.scenario import Contact, EnemyKind, Label, Scenario, Task, Waypoin
 
 # Enemies on these tasks' objective are what the group was sent for, not an obstacle.
 ATTACK_WAYPOINTS = frozenset({Waypoint.SAD, Waypoint.DESTROY})
+# At this rounded distance or less the group stands on its waypoint: fnc_collectContext's bearing to a point a few
+# metres off (or getDir's 0, north, for the same point) says nothing. It is the rounding step, not a judgment, so
+# `assess` does not perturb it.
+ON_OBJECTIVE_DISTANCE = 50
 
 
 @dataclass(frozen=True)
@@ -121,8 +127,15 @@ def _angle(a: int, b: int) -> int:
     return abs((a - b + 180) % 360 - 180)
 
 
+def on_objective(task: Task) -> bool:
+    return task.distance <= ON_OBJECTIVE_DISTANCE
+
+
 def is_ahead(c: Contact, task: Task, d: Doctrine) -> bool:
     """Near the line from the group to the objective, between them or on the objective."""
+    if on_objective(task):
+        # No route is left and the task's bearing is noise: what is close, in any direction, is on the objective.
+        return c.distance <= task.distance + d.objective_slack
     delta = math.radians(_angle(c.direction.degrees, task.direction.degrees))
     # The compass point says nothing about which side of the line a contact more than 45 degrees off is on.
     if delta > math.pi / 4 + 1e-9:
@@ -158,7 +171,9 @@ def decide(s: Scenario, d: Doctrine = DOCTRINE) -> Reason:
         )
         ratio = (
             d.attack_block_ratio
-            if s.task.waypoint in ATTACK_WAYPOINTS
+            # A group on its waypoint is there to hold or clear it, so like an attack only a comparable force
+            # blocks it.
+            if s.task.waypoint in ATTACK_WAYPOINTS or on_objective(s.task)
             else d.travel_block_ratio
         )
         if blocking > 0 and blocking >= ratio * power:

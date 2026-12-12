@@ -127,6 +127,18 @@ NEW_CASES = tuple(HandCase(*c) for c in [
     ("st1", C, "static weapon behind", _s(("MOVE", 600, "north"), INTACT, (1, "static weapon", 300, "south"))),
     ("st2", F, "static weapon 400 m ahead of 6 men", _s(("MOVE", 800, "east"), (6, 0, 0, 0), (1, "static weapon", 400, "east"))),
     ("st2s", C, "st2 but a soldier", _s(("MOVE", 800, "east"), (6, 0, 0, 0), (1, "soldier", 400, "east"))),
+    # on the waypoint: 0 or 50 m, the task's bearing is noise
+    ("oo1", C, "holding its point, 2 soldiers 300 m off", _s(("HOLD", 0, "north"), INTACT, (2, "soldier", 300, "east"))),
+    ("oo2", F, "guarding its point, static weapon 100 m off", _s(("GUARD", 0, "north"), INTACT, (1, "static weapon", 100, "west"))),
+    ("oo2s", C, "oo2 but a soldier", _s(("GUARD", 0, "north"), INTACT, (1, "soldier", 100, "west"))),
+    ("oo3", F, "arrived at search point, 5 soldiers there", _s(("SAD", 50, "east"), INTACT, (5, "soldier", 100, "south"))),
+    ("oo3w", C, "oo3 but 2 soldiers", _s(("SAD", 50, "east"), INTACT, (2, "soldier", 100, "south"))),
+    ("oo4", C, "searching its point, 1 soldier 50 m off", _s(("SAD", 0, "north"), INTACT, (1, "soldier", 50, "west"))),
+    ("oo5", R, "sentry point, 2 tanks 400 m off", _s(("SENTRY", 0, "north"), (6, 0, 0, 0), (2, "tank", 400, "south"))),
+    ("oo6", R, "loitering, shattered", _s(("LOITER", 50, "north"), (2, 2, 1, 3), (2, "soldier", 300, "east"))),
+    ("oo7", C, "arrived at move point, 3 soldiers 100 m behind", _s(("MOVE", 0, "north"), INTACT, (3, "soldier", 100, "south"))),
+    ("oo8", C, "holding, 4 soldiers 400 m off", _s(("HOLD", 0, "north"), INTACT, (4, "soldier", 400, "north"))),
+    ("oo9", F, "holding with losses, 4 soldiers in the position", _s(("HOLD", 0, "north"), (5, 1, 1, 1), (4, "soldier", 50, "southwest"))),
 ])
 NEW_PAIRS = tuple(HandPair(*p) for p in [
     ("o2", "o2t", "enemy kind"),
@@ -137,6 +149,8 @@ NEW_PAIRS = tuple(HandPair(*p) for p in [
     ("i3", "i3c", "casualties"),
     ("st2", "st2s", "static weapon"),
     ("s5", "s5a", "ammo"),
+    ("oo2", "oo2s", "static weapon on the point"),
+    ("oo3", "oo3w", "enemy count on the point"),
 ])
 # fmt: on
 

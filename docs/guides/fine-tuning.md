@@ -34,8 +34,9 @@ run as your user, so the files they write are yours.
 
 ## Serve a fine-tuned checkpoint
 
-`serve` starts the stock Laya image with the checkpoint mounted read-only at `/opt/model`, with the same flags as in
-[development.md](development.md#laya-tests). The model name in requests stays `convaiinnovations/laya-multilingual`.
+`serve` starts the stock Laya image with the checkpoint mounted read-only at `/opt/model`. It uses the hardening flags
+from [development.md](development.md#laya-tests), plus `--gpus all`. The model name in requests stays
+`convaiinnovations/laya-multilingual`.
 
 ```sh
 tools/finetune/run.sh serve target/finetune/checkpoints/run1
@@ -58,13 +59,18 @@ are named constants with their reasons, and it agrees with the 20 hand labels an
 | Otherwise (a comparable force close by, not in the way) | none: not generated |
 
 On a search and destroy task, enemies on the objective are the target, so only a comparable force blocks it. On any
-other task, a small force on the route blocks it.
+other task, a small force on the route blocks it. A group 50 m or less from its waypoint stands on it, and the
+bearing to the waypoint means nothing. Enemies in any direction, no further than the waypoint's distance plus 100 m,
+are on the objective, and only a comparable force blocks it, whatever the task.
 
-The generator samples situations covering every waypoint type, enemy kind, direction and group size (1 to 12). It
-keeps only those whose label survives a 10 % change of every threshold, so no situation sits on a decision boundary.
-A fifth of the examples are minimal pairs: two situations one fact apart with different labels. Each split is
-class-balanced, and no state text appears in two splits. About one situation in seven has no known enemies, though
-the game never asks without one.
+The generator samples the 9 waypoint types in `scenario.Waypoint`: `MOVE`, `SAD`, `DESTROY`, `GUARD`, `HOLD`,
+`SENTRY`, `LOITER`, `SUPPORT` and `GETOUT`. Arma has more, such as `GETIN`, `CYCLE` and `DISMISS`; SQF renders those
+as `<type> at` too, but they are not generated. It also samples groups standing on their waypoint (0 or 50 m), half
+of the time for the stationary types. It covers every enemy kind, every direction and group sizes from 1 to 12.
+Groups that can still fight often show some dead, injured or out-of-ammunition men. Every situation has known
+enemies, as the game only asks then. The generator keeps only situations whose label survives a 10 % change of
+every threshold, so none sits on a decision boundary. A fifth of the examples are minimal pairs: two situations one
+fact apart with different labels. Each split is class-balanced, and no state text appears in two splits.
 
 `tools/finetune/handset.py` holds the hand-labelled set: the ablation scenarios and pairs, plus situations and pairs
 they don't cover. Its labels are judgment calls. `tests/test_handset.py` lists those the oracle answers differently.

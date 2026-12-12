@@ -6,7 +6,9 @@ import pytest
 from finetune import generate as gen
 from finetune.generate import SPLITS, Config, Example, generate, iter_pairs, quotas
 from finetune.oracle import assess
-from finetune.scenario import Label
+from finetune.scenario import Compass, Label
+
+STATIONARY = gen.STATIONARY_WAYPOINTS
 
 SMALL = Config(seed=7, train=150, val=45, test=60)
 
@@ -65,11 +67,44 @@ def test_diversity(splits):
     kinds = {c.kind for ex in examples for c in ex.scenario.contacts}
     assert len(kinds) == 6
     assert any(ex.scenario.task is None for ex in examples)
-    assert any(not ex.scenario.contacts for ex in examples)
     assert any(len(ex.scenario.contacts) >= 3 for ex in examples)
+    on_objective = [
+        ex.scenario.task
+        for ex in examples
+        if ex.scenario.task and ex.scenario.task.distance <= 50
+    ]
+    assert {t.distance for t in on_objective} == {0, 50}
+    assert {t.waypoint for t in on_objective} & STATIONARY
     assert {ex.scenario.group.size for ex in examples} >= {1, 12}
     assert len({c.direction for ex in examples for c in ex.scenario.contacts}) == 8
     assert len({ex.fact for ex in examples if ex.fact}) >= 4
+
+
+def test_every_state_has_known_enemies(splits):
+    # fnc_makeDecisions skips the tick without known enemies, so the model is never asked about such a state.
+    assert all(ex.scenario.contacts for split in SPLITS for ex in splits[split])
+
+
+def test_groups_that_can_fight_show_losses(splits):
+    examples = [ex for split in SPLITS for ex in splits[split]]
+    for label in (Label.CONTINUE, Label.FLANK):
+        of = [ex.scenario.group for ex in examples if ex.label is label]
+        assert sum(g.down > 0 for g in of) / len(of) >= 0.2, label
+        assert sum(g.no_ammo > 0 for g in of) / len(of) >= 0.2, label
+
+
+def test_stationary_tasks_often_on_their_waypoint():
+    rng = random.Random(0)
+    tasks = [t for t in (gen.sample_task(rng) for _ in range(4000)) if t]
+    stationary = [t for t in tasks if t.waypoint in STATIONARY]
+    share = sum(t.distance <= 50 for t in stationary) / len(stationary)
+    assert 0.3 <= share <= 0.7
+    at_zero = [t for t in tasks if t.distance == 0]
+    # getDir of the leader's own position is 0: north, unless the leader stands a few metres off the point.
+    assert (
+        0.3 <= sum(t.direction is Compass.NORTH for t in at_zero) / len(at_zero) <= 0.8
+    )
+    assert len({t.direction for t in at_zero}) == 8
 
 
 def test_jsonl_round_trip(tmp_path, splits):

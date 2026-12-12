@@ -2,7 +2,8 @@
 
 Situations are sampled from recipes that make each label likely (a recipe never sets the label: the oracle does),
 dropped when the oracle's margin is small, deduplicated by state text across all splits, and mixed with minimal
-pairs: two situations one fact apart whose labels differ.
+pairs: two situations one fact apart whose labels differ. Every situation has known enemies: fnc_makeDecisions
+doesn't ask without them.
 """
 
 from __future__ import annotations
@@ -126,6 +127,13 @@ MAX_COUNT = {
 # Groups in Arma rarely exceed 12 men.
 MAX_GROUP = 12
 NO_TASK_SHARE = 0.12
+# Waypoints a group mostly holds where it stands, so it is often on them; others it reaches only on arrival.
+STATIONARY_WAYPOINTS = frozenset(
+    {Waypoint.GUARD, Waypoint.HOLD, Waypoint.SENTRY, Waypoint.LOITER, Waypoint.SUPPORT}
+)
+ON_WAYPOINT_SHARE = {True: 0.5, False: 0.1}
+# Losses, as a share of the group, that a group still in the fight shows.
+FIGHTING_LOSSES = 0.4
 
 
 def _pick(rng: random.Random, weighted: list) -> object:
@@ -145,17 +153,35 @@ def _turn(direction: Compass, steps: int) -> Compass:
 def sample_task(rng: random.Random) -> Task | None:
     if rng.random() < NO_TASK_SHARE:
         return None
-    # Below 100 m a group is on its waypoint and the compass point says little.
-    return Task(
-        _pick(rng, WAYPOINTS), _distance(rng, 100, 1500), rng.choice(list(Compass))
-    )
+    waypoint = _pick(rng, WAYPOINTS)
+    if rng.random() < ON_WAYPOINT_SHARE[waypoint in STATIONARY_WAYPOINTS]:
+        distance = rng.choice([0, DISTANCE_STEP])
+        # getDir from the waypoint's own position is 0, north; a few metres off it, any bearing.
+        on_point = distance == 0 and rng.random() < 0.5
+        return Task(
+            waypoint, distance, Compass.NORTH if on_point else rng.choice(list(Compass))
+        )
+    return Task(waypoint, _distance(rng, 100, 1500), rng.choice(list(Compass)))
 
 
 def sample_group(rng: random.Random, worn: bool) -> Group:
     size = rng.randint(1, MAX_GROUP)
     if not worn:
-        injured = rng.choice([0, 0, 0, 1]) if size > 2 else 0
-        return Group(size - injured, 0, injured)
+        # Groups still in the fight often show some losses too; otherwise dead or empty-handed men would only ever
+        # come with a retreat label, and the model could learn that shortcut instead of the counts.
+        if size < 2 or rng.random() < 0.4:
+            injured = rng.choice([0, 0, 0, 1]) if size > 2 else 0
+            return Group(size - injured, 0, injured)
+        statuses = [
+            rng.randrange(3)
+            for _ in range(rng.randint(1, max(1, round(size * FIGHTING_LOSSES))))
+        ]
+        return Group(
+            size - len(statuses),
+            statuses.count(0),
+            statuses.count(1),
+            statuses.count(2),
+        )
     cuts = sorted(rng.randint(0, size) for _ in range(3))
     no_ammo, injured, down = cuts[0], cuts[1] - cuts[0], cuts[2] - cuts[1]
     return Group(size - cuts[2], no_ammo, injured, down)
@@ -173,7 +199,12 @@ def sample_contact(
 ) -> Contact:
     kind = kind or _pick(rng, KINDS)
     if ahead and task is not None:
-        direction = _turn(task.direction, rng.choice([0, 0, 0, -1, 1]))
+        # On the waypoint its bearing is noise, so contacts there come from anywhere.
+        direction = (
+            rng.choice(list(Compass))
+            if task.distance <= DISTANCE_STEP
+            else _turn(task.direction, rng.choice([0, 0, 0, -1, 1]))
+        )
         distance = _distance(rng, 0, min(500, task.distance + 100))
     else:
         direction = rng.choice(list(Compass))
@@ -196,16 +227,16 @@ def merge(contacts: list[Contact]) -> tuple[Contact, ...]:
 
 def recipe_random(rng: random.Random) -> Scenario:
     task = sample_task(rng)
-    contacts = [sample_contact(rng, task, False) for _ in range(rng.randint(0, 4))]
+    contacts = [sample_contact(rng, task, False) for _ in range(rng.randint(1, 4))]
     return Scenario(task, sample_group(rng, rng.random() < 0.4), merge(contacts))
 
 
 def recipe_quiet(rng: random.Random) -> Scenario:
     task = sample_task(rng)
     contacts = [
-        sample_contact(rng, task, False) for _ in range(rng.choice([0, 1, 1, 2, 2, 3]))
+        sample_contact(rng, task, False) for _ in range(rng.choice([1, 1, 1, 2, 2, 3]))
     ]
-    # Pushed out of reach rather than dropped: the game only asks with enemies known, so most situations have some.
+    # Pushed out of reach rather than dropped: the game only asks with enemies known.
     contacts = [
         (
             c
@@ -244,7 +275,7 @@ def recipe_outgunned(rng: random.Random) -> Scenario:
 
 def recipe_depleted(rng: random.Random) -> Scenario:
     task = sample_task(rng)
-    contacts = [sample_contact(rng, task, False) for _ in range(rng.randint(0, 3))]
+    contacts = [sample_contact(rng, task, False) for _ in range(rng.randint(1, 3))]
     return Scenario(task, sample_group(rng, True), merge(contacts))
 
 

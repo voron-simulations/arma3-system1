@@ -1,5 +1,6 @@
 """Fine-tunes a Laya checkpoint on the generated train split: cross-entropy over the option logits, the SQF question
-asked with the options in a random order per example, best epoch by validation accuracy kept.
+asked with the options in a random order per example. The best epoch by validation accuracy is kept, and only if it
+beats the base checkpoint.
 """
 
 from __future__ import annotations
@@ -9,6 +10,7 @@ import dataclasses
 import json
 import math
 import random
+import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -183,7 +185,6 @@ def train(cfg: TrainConfig) -> dict:
     cfg.logs.mkdir(parents=True, exist_ok=True)
     log_path = cfg.logs / f"{cfg.name}.jsonl"
     out_dir = cfg.out / cfg.name
-    best: dict | None = None
     started = time.time()
     step = 0
     with log_path.open("w", encoding="utf-8") as log:
@@ -193,13 +194,13 @@ def train(cfg: TrainConfig) -> dict:
             log.flush()
             print(json.dumps(record))
 
-        emit(
-            {
-                "epoch": 0,
-                "step": 0,
-                **validate(model, val_items, cfg.batch_size * 2, pad_id, device),
-            }
-        )
+        # The base is the bar: a run whose epochs all validate worse than it must not leave a checkpoint behind.
+        best = {
+            "epoch": 0,
+            "step": 0,
+            **validate(model, val_items, cfg.batch_size * 2, pad_id, device),
+        }
+        emit(best)
         for epoch in range(1, cfg.epochs + 1):
             model.train()
             order = list(range(len(train_set)))
@@ -236,7 +237,7 @@ def train(cfg: TrainConfig) -> dict:
                         }
                     )
             metrics = validate(model, val_items, cfg.batch_size * 2, pad_id, device)
-            improved = best is None or (
+            improved = (
                 metrics["val_accuracy"],
                 -metrics["val_loss"],
             ) > (
@@ -267,7 +268,7 @@ def train(cfg: TrainConfig) -> dict:
                     },
                 )
     return {
-        "checkpoint": str(out_dir),
+        "checkpoint": str(out_dir) if best["epoch"] > 0 else None,
         "log": str(log_path),
         "best": best,
         "steps": step,
@@ -289,4 +290,11 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     result = train(TrainConfig(**vars(args)))
     print(json.dumps(result, indent=1))
+    if result["checkpoint"] is None:
+        print(
+            f"no epoch beat the base on validation (accuracy {result['best']['val_accuracy']:.4f},"
+            f" loss {result['best']['val_loss']:.4f}): no checkpoint written",
+            file=sys.stderr,
+        )
+        return 1
     return 0
