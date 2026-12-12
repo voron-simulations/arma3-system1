@@ -1,0 +1,163 @@
+import json
+import random
+
+import pytest
+
+from finetune import generate as gen
+from finetune.generate import SPLITS, Config, Example, generate, iter_pairs, quotas
+from finetune.oracle import assess
+from finetune.scenario import Label
+
+SMALL = Config(seed=7, train=150, val=45, test=60)
+
+
+@pytest.fixture(scope="module")
+def splits():
+    return generate(SMALL)
+
+
+def test_sizes_and_balance(splits):
+    for split in SPLITS:
+        examples = splits[split]
+        assert len(examples) == SMALL.size(split)
+        counts = {label: sum(ex.label is label for ex in examples) for label in Label}
+        assert counts == quotas(SMALL.size(split))
+
+
+def test_deterministic(splits):
+    again = generate(SMALL)
+    assert {s: [e.to_json() for e in exs] for s, exs in again.items()} == {
+        s: [e.to_json() for e in exs] for s, exs in splits.items()
+    }
+    other = generate(Config(seed=8, train=150, val=45, test=60))
+    assert [e.state for e in other["train"]] != [e.state for e in splits["train"]]
+
+
+def test_no_state_in_two_splits(splits):
+    states = [ex.state for split in SPLITS for ex in splits[split]]
+    assert len(states) == len(set(states))
+
+
+def test_labels_are_oracle_labels_with_margin(splits):
+    for ex in (ex for split in SPLITS for ex in splits[split]):
+        v = assess(ex.scenario)
+        assert (v.label, v.margin, v.reason) == (ex.label, ex.margin, ex.reason)
+        assert ex.margin >= SMALL.min_margin
+
+
+def test_pairs_stay_in_one_split_and_flip(splits):
+    total_pairs = 0
+    for split in SPLITS:
+        pairs = list(iter_pairs(splits[split]))
+        members = [ex for ex in splits[split] if ex.pair is not None]
+        assert len(members) == 2 * len(pairs)
+        for a, b in pairs:
+            assert a.pair == b.id and b.pair == a.id and a.fact == b.fact
+            assert a.label is not b.label
+        total_pairs += len(pairs)
+    assert total_pairs == round(
+        sum(SMALL.size(s) for s in SPLITS) * SMALL.pair_fraction / 2
+    )
+
+
+def test_diversity(splits):
+    examples = [ex for split in SPLITS for ex in splits[split]]
+    kinds = {c.kind for ex in examples for c in ex.scenario.contacts}
+    assert len(kinds) == 6
+    assert any(ex.scenario.task is None for ex in examples)
+    assert any(not ex.scenario.contacts for ex in examples)
+    assert any(len(ex.scenario.contacts) >= 3 for ex in examples)
+    assert {ex.scenario.group.size for ex in examples} >= {1, 12}
+    assert len({c.direction for ex in examples for c in ex.scenario.contacts}) == 8
+    assert len({ex.fact for ex in examples if ex.fact}) >= 4
+
+
+def test_jsonl_round_trip(tmp_path, splits):
+    path = tmp_path / "x.jsonl"
+    gen.write_jsonl(path, splits["val"])
+    assert [e.to_json() for e in gen.read_jsonl(path)] == [
+        e.to_json() for e in splits["val"]
+    ]
+
+
+def test_summary(splits):
+    info = gen.summary(SMALL, splits)
+    json.dumps(info)
+    assert info["splits"]["test"]["examples"] == SMALL.test
+    assert sum(info["splits"]["test"]["labels"].values()) == SMALL.test
+
+
+def test_main_writes_files(tmp_path, capsys):
+    out = tmp_path / "data"
+    assert (
+        gen.main(
+            [
+                "--out",
+                str(out),
+                "--train",
+                "12",
+                "--val",
+                "6",
+                "--test",
+                "6",
+                "--seed",
+                "1",
+            ]
+        )
+        == 0
+    )
+    assert [len(gen.read_jsonl(out / f"{s}.jsonl")) for s in SPLITS] == [12, 6, 6]
+    assert json.loads((out / "summary.json").read_text())["config"]["seed"] == 1
+    assert "train: 12 examples" in capsys.readouterr().out
+
+
+def test_quotas():
+    assert quotas(7) == {Label.CONTINUE: 3, Label.RETREAT: 2, Label.FLANK: 2}
+    assert sum(quotas(1000).values()) == 1000
+
+
+@pytest.mark.parametrize(
+    "bad", [dict(val=2), dict(pair_fraction=1.0), dict(min_margin=0.0)]
+)
+def test_config_validation(bad):
+    with pytest.raises(ValueError):
+        Config(**bad)
+
+
+def test_pair_fraction_too_high_for_tiny_split():
+    with pytest.raises(ValueError):
+        generate(Config(seed=0, train=3, val=3, test=3, pair_fraction=0.9))
+
+
+def test_mutate_changes_one_fact():
+    rng = random.Random(3)
+    for _ in range(200):
+        s = gen.recipe_random(rng)
+        changed, fact = gen.mutate(rng, s)
+        if changed is None:
+            continue
+        diffs = [
+            s.task != changed.task,
+            s.group != changed.group,
+            s.contacts != changed.contacts,
+        ]
+        assert sum(diffs) <= 1, fact
+        if fact in ("distance", "direction", "enemy kind", "enemy count"):
+            assert len(s.contacts) == len(changed.contacts)
+            assert len(set(s.contacts) - set(changed.contacts)) == 1
+
+
+def test_merge_adds_up_buckets():
+    from finetune.scenario import Compass, Contact, EnemyKind
+
+    a = Contact(2, EnemyKind.SOLDIER, 100, Compass.NORTH)
+    merged = gen.merge([a, a, Contact(1, EnemyKind.TANK, 100, Compass.NORTH)])
+    assert sorted((c.count, c.kind.value) for c in merged) == [
+        (1, "tank"),
+        (4, "soldier"),
+    ]
+
+
+def test_example_json_keeps_everything(splits):
+    ex = splits["train"][0]
+    assert Example.from_json(json.loads(json.dumps(ex.to_json()))) == ex

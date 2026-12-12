@@ -1,0 +1,14 @@
+# Test and coverage configuration only: the harness runs in the Docker image (tools/finetune/run.sh), which
+# provides its dependencies.
+[tool.pytest.ini_options]
+pythonpath = [".."]
+testpaths = ["tests"]
+addopts = "-ra -p no:cacheprovider"
+markers = ["gpu: needs a CUDA GPU and the Laya checkpoint at /opt/model"]
+
+[tool.coverage.run]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false

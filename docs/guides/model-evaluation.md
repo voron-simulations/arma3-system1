@@ -28,7 +28,9 @@ uv run tools/ablation.py --url https://openrouter.ai/api/alpha/decisions --model
 | Question | `shipped`, `DECISION_INSTRUCTIONS` and `DECISION_OPTIONS`; `bare descriptions`, each description cut at its colon; `names only`; `describe the state`, instructions that say what the state contains |
 
 The question variants are read from `addons/decision/script_component.hpp`. The `shipped` state text is
-reimplemented in Python, so it must change with `fnc_collectContext`.
+reimplemented in Python in `tools/sqf_mirror.py`, so it must change with `fnc_collectContext`.
+
+To fine-tune a model on these situations and more, see [fine-tuning.md](fine-tuning.md).
 
 ## Reading the report
 

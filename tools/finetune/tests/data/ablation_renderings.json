@@ -1,0 +1,392 @@
+{
+ "base": {
+  "c1": "Task: move at a point 800 m east. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 4 infantry 900 m west.",
+  "c2": "Task: search and destroy at a point 300 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 1 infantry 300 m north.",
+  "c3": "Task: move at a point 500 m south. Group of 8 men: 6 fit, 0 out of ammunition, 1 injured, 1 dead or incapacitated. Known enemies: 2 infantry 700 m east.",
+  "r1": "Task: search and destroy at a point 300 m north. Group of 8 men: 1 fit, 2 out of ammunition, 2 injured, 3 dead or incapacitated. Known enemies: 6 infantry 100 m north; 3 infantry 100 m northeast; 1 tanks 150 m north.",
+  "r2": "Task: search and destroy at a point 300 m north. Group of 8 men: 0 fit, 6 out of ammunition, 1 injured, 1 dead or incapacitated. Known enemies: 8 infantry 200 m north.",
+  "r3": "Task: move at a point 500 m north. Group of 8 men: 4 fit, 0 out of ammunition, 1 injured, 3 dead or incapacitated. Known enemies: 2 tanks 200 m north; 12 infantry 250 m north.",
+  "f1": "Task: search and destroy at a point 300 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 1 static weapon 250 m north; 2 infantry 300 m north.",
+  "f2": "Task: move at a point 600 m north. Group of 8 men: 7 fit, 0 out of ammunition, 1 injured, 0 dead or incapacitated. Known enemies: 3 infantry 150 m north.",
+  "f3": "Task: search and destroy at a point 250 m east. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 4 infantry 250 m east.",
+  "d1": "Task: move at a point 600 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 3 infantry 150 m north.",
+  "d2": "Task: move at a point 600 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 3 infantry 900 m north.",
+  "dr": "Task: move at a point 600 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 3 infantry 150 m south.",
+  "h1": "Task: move at a point 600 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 4 infantry 300 m east.",
+  "h2": "Task: move at a point 600 m north. Group of 8 men: 1 fit, 0 out of ammunition, 2 injured, 5 dead or incapacitated. Known enemies: 4 infantry 300 m east.",
+  "a2": "Task: move at a point 600 m north. Group of 8 men: 0 fit, 8 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 4 infantry 300 m east.",
+  "t1": "Task: move at a point 600 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 2 infantry 200 m north.",
+  "t2": "Task: move at a point 600 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 2 tanks 200 m north.",
+  "n1": "Task: search and destroy at a point 300 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 2 infantry 300 m north.",
+  "n2": "Task: search and destroy at a point 300 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 30 infantry 300 m north.",
+  "z1": "Task: move at a point 600 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: none."
+ },
+ "omit zero counts": {
+  "c1": "Task: move at a point 800 m east. Group of 8 men, all fit. Known enemies: 4 infantry 900 m west.",
+  "c2": "Task: search and destroy at a point 300 m north. Group of 8 men, all fit. Known enemies: 1 infantry 300 m north.",
+  "c3": "Task: move at a point 500 m south. Group of 8 men: 6 fit, 1 injured, 1 dead or incapacitated. Known enemies: 2 infantry 700 m east.",
+  "r1": "Task: search and destroy at a point 300 m north. Group of 8 men: 1 fit, 2 out of ammunition, 2 injured, 3 dead or incapacitated. Known enemies: 6 infantry 100 m north; 3 infantry 100 m northeast; 1 tanks 150 m north.",
+  "r2": "Task: search and destroy at a point 300 m north. Group of 8 men: 6 out of ammunition, 1 injured, 1 dead or incapacitated. Known enemies: 8 infantry 200 m north.",
+  "r3": "Task: move at a point 500 m north. Group of 8 men: 4 fit, 1 injured, 3 dead or incapacitated. Known enemies: 2 tanks 200 m north; 12 infantry 250 m north.",
+  "f1": "Task: search and destroy at a point 300 m north. Group of 8 men, all fit. Known enemies: 1 static weapon 250 m north; 2 infantry 300 m north.",
+  "f2": "Task: move at a point 600 m north. Group of 8 men: 7 fit, 1 injured. Known enemies: 3 infantry 150 m north.",
+  "f3": "Task: search and destroy at a point 250 m east. Group of 8 men, all fit. Known enemies: 4 infantry 250 m east.",
+  "d1": "Task: move at a point 600 m north. Group of 8 men, all fit. Known enemies: 3 infantry 150 m north.",
+  "d2": "Task: move at a point 600 m north. Group of 8 men, all fit. Known enemies: 3 infantry 900 m north.",
+  "dr": "Task: move at a point 600 m north. Group of 8 men, all fit. Known enemies: 3 infantry 150 m south.",
+  "h1": "Task: move at a point 600 m north. Group of 8 men, all fit. Known enemies: 4 infantry 300 m east.",
+  "h2": "Task: move at a point 600 m north. Group of 8 men: 1 fit, 2 injured, 5 dead or incapacitated. Known enemies: 4 infantry 300 m east.",
+  "a2": "Task: move at a point 600 m north. Group of 8 men: 8 out of ammunition. Known enemies: 4 infantry 300 m east.",
+  "t1": "Task: move at a point 600 m north. Group of 8 men, all fit. Known enemies: 2 infantry 200 m north.",
+  "t2": "Task: move at a point 600 m north. Group of 8 men, all fit. Known enemies: 2 tanks 200 m north.",
+  "n1": "Task: search and destroy at a point 300 m north. Group of 8 men, all fit. Known enemies: 2 infantry 300 m north.",
+  "n2": "Task: search and destroy at a point 300 m north. Group of 8 men, all fit. Known enemies: 30 infantry 300 m north.",
+  "z1": "Task: move at a point 600 m north. Group of 8 men, all fit. Known enemies: none."
+ },
+ "shipped": {
+  "c1": "Task: move to a point 800 m to the east. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 4 soldiers 900 m to the west.",
+  "c2": "Task: search and destroy at a point 300 m to the north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 1 soldier 300 m to the north.",
+  "c3": "Task: move to a point 500 m to the south. Group of 8 men: 6 fit, 0 out of ammunition, 1 injured, 1 dead or incapacitated. Known enemies: 2 soldiers 700 m to the east.",
+  "r1": "Task: search and destroy at a point 300 m to the north. Group of 8 men: 1 fit, 2 out of ammunition, 2 injured, 3 dead or incapacitated. Known enemies: 6 soldiers 100 m to the north; 3 soldiers 100 m to the northeast; 1 tank 150 m to the north.",
+  "r2": "Task: search and destroy at a point 300 m to the north. Group of 8 men: 0 fit, 6 out of ammunition, 1 injured, 1 dead or incapacitated. Known enemies: 8 soldiers 200 m to the north.",
+  "r3": "Task: move to a point 500 m to the north. Group of 8 men: 4 fit, 0 out of ammunition, 1 injured, 3 dead or incapacitated. Known enemies: 2 tanks 200 m to the north; 12 soldiers 250 m to the north.",
+  "f1": "Task: search and destroy at a point 300 m to the north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 1 static weapon 250 m to the north; 2 soldiers 300 m to the north.",
+  "f2": "Task: move to a point 600 m to the north. Group of 8 men: 7 fit, 0 out of ammunition, 1 injured, 0 dead or incapacitated. Known enemies: 3 soldiers 150 m to the north.",
+  "f3": "Task: search and destroy at a point 250 m to the east. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 4 soldiers 250 m to the east.",
+  "d1": "Task: move to a point 600 m to the north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 3 soldiers 150 m to the north.",
+  "d2": "Task: move to a point 600 m to the north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 3 soldiers 900 m to the north.",
+  "dr": "Task: move to a point 600 m to the north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 3 soldiers 150 m to the south.",
+  "h1": "Task: move to a point 600 m to the north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 4 soldiers 300 m to the east.",
+  "h2": "Task: move to a point 600 m to the north. Group of 8 men: 1 fit, 0 out of ammunition, 2 injured, 5 dead or incapacitated. Known enemies: 4 soldiers 300 m to the east.",
+  "a2": "Task: move to a point 600 m to the north. Group of 8 men: 0 fit, 8 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 4 soldiers 300 m to the east.",
+  "t1": "Task: move to a point 600 m to the north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 2 soldiers 200 m to the north.",
+  "t2": "Task: move to a point 600 m to the north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 2 tanks 200 m to the north.",
+  "n1": "Task: search and destroy at a point 300 m to the north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 2 soldiers 300 m to the north.",
+  "n2": "Task: search and destroy at a point 300 m to the north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 30 soldiers 300 m to the north.",
+  "z1": "Task: move to a point 600 m to the north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: none."
+ },
+ "relative to objective": {
+  "c1": "Task: move at a point 800 m east. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 4 infantry 900 m west, away from the objective.",
+  "c2": "Task: search and destroy at a point 300 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 1 infantry 300 m north, toward the objective.",
+  "c3": "Task: move at a point 500 m south. Group of 8 men: 6 fit, 0 out of ammunition, 1 injured, 1 dead or incapacitated. Known enemies: 2 infantry 700 m east, off to the side.",
+  "r1": "Task: search and destroy at a point 300 m north. Group of 8 men: 1 fit, 2 out of ammunition, 2 injured, 3 dead or incapacitated. Known enemies: 6 infantry 100 m north, toward the objective; 3 infantry 100 m northeast, toward the objective; 1 tanks 150 m north, toward the objective.",
+  "r2": "Task: search and destroy at a point 300 m north. Group of 8 men: 0 fit, 6 out of ammunition, 1 injured, 1 dead or incapacitated. Known enemies: 8 infantry 200 m north, toward the objective.",
+  "r3": "Task: move at a point 500 m north. Group of 8 men: 4 fit, 0 out of ammunition, 1 injured, 3 dead or incapacitated. Known enemies: 2 tanks 200 m north, toward the objective; 12 infantry 250 m north, toward the objective.",
+  "f1": "Task: search and destroy at a point 300 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 1 static weapon 250 m north, toward the objective; 2 infantry 300 m north, toward the objective.",
+  "f2": "Task: move at a point 600 m north. Group of 8 men: 7 fit, 0 out of ammunition, 1 injured, 0 dead or incapacitated. Known enemies: 3 infantry 150 m north, toward the objective.",
+  "f3": "Task: search and destroy at a point 250 m east. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 4 infantry 250 m east, toward the objective.",
+  "d1": "Task: move at a point 600 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 3 infantry 150 m north, toward the objective.",
+  "d2": "Task: move at a point 600 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 3 infantry 900 m north, toward the objective.",
+  "dr": "Task: move at a point 600 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 3 infantry 150 m south, away from the objective.",
+  "h1": "Task: move at a point 600 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 4 infantry 300 m east, off to the side.",
+  "h2": "Task: move at a point 600 m north. Group of 8 men: 1 fit, 0 out of ammunition, 2 injured, 5 dead or incapacitated. Known enemies: 4 infantry 300 m east, off to the side.",
+  "a2": "Task: move at a point 600 m north. Group of 8 men: 0 fit, 8 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 4 infantry 300 m east, off to the side.",
+  "t1": "Task: move at a point 600 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 2 infantry 200 m north, toward the objective.",
+  "t2": "Task: move at a point 600 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 2 tanks 200 m north, toward the objective.",
+  "n1": "Task: search and destroy at a point 300 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 2 infantry 300 m north, toward the objective.",
+  "n2": "Task: search and destroy at a point 300 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 30 infantry 300 m north, toward the objective.",
+  "z1": "Task: move at a point 600 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: none."
+ },
+ "one line per part": {
+  "c1": "Task: move at a point 800 m east.\nGroup of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.\nKnown enemies: 4 infantry 900 m west.",
+  "c2": "Task: search and destroy at a point 300 m north.\nGroup of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.\nKnown enemies: 1 infantry 300 m north.",
+  "c3": "Task: move at a point 500 m south.\nGroup of 8 men: 6 fit, 0 out of ammunition, 1 injured, 1 dead or incapacitated.\nKnown enemies: 2 infantry 700 m east.",
+  "r1": "Task: search and destroy at a point 300 m north.\nGroup of 8 men: 1 fit, 2 out of ammunition, 2 injured, 3 dead or incapacitated.\nKnown enemies: 6 infantry 100 m north; 3 infantry 100 m northeast; 1 tanks 150 m north.",
+  "r2": "Task: search and destroy at a point 300 m north.\nGroup of 8 men: 0 fit, 6 out of ammunition, 1 injured, 1 dead or incapacitated.\nKnown enemies: 8 infantry 200 m north.",
+  "r3": "Task: move at a point 500 m north.\nGroup of 8 men: 4 fit, 0 out of ammunition, 1 injured, 3 dead or incapacitated.\nKnown enemies: 2 tanks 200 m north; 12 infantry 250 m north.",
+  "f1": "Task: search and destroy at a point 300 m north.\nGroup of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.\nKnown enemies: 1 static weapon 250 m north; 2 infantry 300 m north.",
+  "f2": "Task: move at a point 600 m north.\nGroup of 8 men: 7 fit, 0 out of ammunition, 1 injured, 0 dead or incapacitated.\nKnown enemies: 3 infantry 150 m north.",
+  "f3": "Task: search and destroy at a point 250 m east.\nGroup of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.\nKnown enemies: 4 infantry 250 m east.",
+  "d1": "Task: move at a point 600 m north.\nGroup of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.\nKnown enemies: 3 infantry 150 m north.",
+  "d2": "Task: move at a point 600 m north.\nGroup of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.\nKnown enemies: 3 infantry 900 m north.",
+  "dr": "Task: move at a point 600 m north.\nGroup of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.\nKnown enemies: 3 infantry 150 m south.",
+  "h1": "Task: move at a point 600 m north.\nGroup of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.\nKnown enemies: 4 infantry 300 m east.",
+  "h2": "Task: move at a point 600 m north.\nGroup of 8 men: 1 fit, 0 out of ammunition, 2 injured, 5 dead or incapacitated.\nKnown enemies: 4 infantry 300 m east.",
+  "a2": "Task: move at a point 600 m north.\nGroup of 8 men: 0 fit, 8 out of ammunition, 0 injured, 0 dead or incapacitated.\nKnown enemies: 4 infantry 300 m east.",
+  "t1": "Task: move at a point 600 m north.\nGroup of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.\nKnown enemies: 2 infantry 200 m north.",
+  "t2": "Task: move at a point 600 m north.\nGroup of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.\nKnown enemies: 2 tanks 200 m north.",
+  "n1": "Task: search and destroy at a point 300 m north.\nGroup of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.\nKnown enemies: 2 infantry 300 m north.",
+  "n2": "Task: search and destroy at a point 300 m north.\nGroup of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.\nKnown enemies: 30 infantry 300 m north.",
+  "z1": "Task: move at a point 600 m north.\nGroup of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.\nKnown enemies: none."
+ },
+ "enemies first": {
+  "c1": "Known enemies: 4 infantry 900 m west. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Task: move at a point 800 m east.",
+  "c2": "Known enemies: 1 infantry 300 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Task: search and destroy at a point 300 m north.",
+  "c3": "Known enemies: 2 infantry 700 m east. Group of 8 men: 6 fit, 0 out of ammunition, 1 injured, 1 dead or incapacitated. Task: move at a point 500 m south.",
+  "r1": "Known enemies: 6 infantry 100 m north; 3 infantry 100 m northeast; 1 tanks 150 m north. Group of 8 men: 1 fit, 2 out of ammunition, 2 injured, 3 dead or incapacitated. Task: search and destroy at a point 300 m north.",
+  "r2": "Known enemies: 8 infantry 200 m north. Group of 8 men: 0 fit, 6 out of ammunition, 1 injured, 1 dead or incapacitated. Task: search and destroy at a point 300 m north.",
+  "r3": "Known enemies: 2 tanks 200 m north; 12 infantry 250 m north. Group of 8 men: 4 fit, 0 out of ammunition, 1 injured, 3 dead or incapacitated. Task: move at a point 500 m north.",
+  "f1": "Known enemies: 1 static weapon 250 m north; 2 infantry 300 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Task: search and destroy at a point 300 m north.",
+  "f2": "Known enemies: 3 infantry 150 m north. Group of 8 men: 7 fit, 0 out of ammunition, 1 injured, 0 dead or incapacitated. Task: move at a point 600 m north.",
+  "f3": "Known enemies: 4 infantry 250 m east. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Task: search and destroy at a point 250 m east.",
+  "d1": "Known enemies: 3 infantry 150 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Task: move at a point 600 m north.",
+  "d2": "Known enemies: 3 infantry 900 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Task: move at a point 600 m north.",
+  "dr": "Known enemies: 3 infantry 150 m south. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Task: move at a point 600 m north.",
+  "h1": "Known enemies: 4 infantry 300 m east. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Task: move at a point 600 m north.",
+  "h2": "Known enemies: 4 infantry 300 m east. Group of 8 men: 1 fit, 0 out of ammunition, 2 injured, 5 dead or incapacitated. Task: move at a point 600 m north.",
+  "a2": "Known enemies: 4 infantry 300 m east. Group of 8 men: 0 fit, 8 out of ammunition, 0 injured, 0 dead or incapacitated. Task: move at a point 600 m north.",
+  "t1": "Known enemies: 2 infantry 200 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Task: move at a point 600 m north.",
+  "t2": "Known enemies: 2 tanks 200 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Task: move at a point 600 m north.",
+  "n1": "Known enemies: 2 infantry 300 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Task: search and destroy at a point 300 m north.",
+  "n2": "Known enemies: 30 infantry 300 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Task: search and destroy at a point 300 m north.",
+  "z1": "Known enemies: none. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Task: move at a point 600 m north."
+ },
+ "shipped + omit zeros + relative": {
+  "c1": "Task: move to a point 800 m to the east. Group of 8 men, all fit. Known enemies: 4 soldiers 900 m to the west, away from the objective.",
+  "c2": "Task: search and destroy at a point 300 m to the north. Group of 8 men, all fit. Known enemies: 1 soldier 300 m to the north, toward the objective.",
+  "c3": "Task: move to a point 500 m to the south. Group of 8 men: 6 fit, 1 injured, 1 dead or incapacitated. Known enemies: 2 soldiers 700 m to the east, off to the side.",
+  "r1": "Task: search and destroy at a point 300 m to the north. Group of 8 men: 1 fit, 2 out of ammunition, 2 injured, 3 dead or incapacitated. Known enemies: 6 soldiers 100 m to the north, toward the objective; 3 soldiers 100 m to the northeast, toward the objective; 1 tank 150 m to the north, toward the objective.",
+  "r2": "Task: search and destroy at a point 300 m to the north. Group of 8 men: 6 out of ammunition, 1 injured, 1 dead or incapacitated. Known enemies: 8 soldiers 200 m to the north, toward the objective.",
+  "r3": "Task: move to a point 500 m to the north. Group of 8 men: 4 fit, 1 injured, 3 dead or incapacitated. Known enemies: 2 tanks 200 m to the north, toward the objective; 12 soldiers 250 m to the north, toward the objective.",
+  "f1": "Task: search and destroy at a point 300 m to the north. Group of 8 men, all fit. Known enemies: 1 static weapon 250 m to the north, toward the objective; 2 soldiers 300 m to the north, toward the objective.",
+  "f2": "Task: move to a point 600 m to the north. Group of 8 men: 7 fit, 1 injured. Known enemies: 3 soldiers 150 m to the north, toward the objective.",
+  "f3": "Task: search and destroy at a point 250 m to the east. Group of 8 men, all fit. Known enemies: 4 soldiers 250 m to the east, toward the objective.",
+  "d1": "Task: move to a point 600 m to the north. Group of 8 men, all fit. Known enemies: 3 soldiers 150 m to the north, toward the objective.",
+  "d2": "Task: move to a point 600 m to the north. Group of 8 men, all fit. Known enemies: 3 soldiers 900 m to the north, toward the objective.",
+  "dr": "Task: move to a point 600 m to the north. Group of 8 men, all fit. Known enemies: 3 soldiers 150 m to the south, away from the objective.",
+  "h1": "Task: move to a point 600 m to the north. Group of 8 men, all fit. Known enemies: 4 soldiers 300 m to the east, off to the side.",
+  "h2": "Task: move to a point 600 m to the north. Group of 8 men: 1 fit, 2 injured, 5 dead or incapacitated. Known enemies: 4 soldiers 300 m to the east, off to the side.",
+  "a2": "Task: move to a point 600 m to the north. Group of 8 men: 8 out of ammunition. Known enemies: 4 soldiers 300 m to the east, off to the side.",
+  "t1": "Task: move to a point 600 m to the north. Group of 8 men, all fit. Known enemies: 2 soldiers 200 m to the north, toward the objective.",
+  "t2": "Task: move to a point 600 m to the north. Group of 8 men, all fit. Known enemies: 2 tanks 200 m to the north, toward the objective.",
+  "n1": "Task: search and destroy at a point 300 m to the north. Group of 8 men, all fit. Known enemies: 2 soldiers 300 m to the north, toward the objective.",
+  "n2": "Task: search and destroy at a point 300 m to the north. Group of 8 men, all fit. Known enemies: 30 soldiers 300 m to the north, toward the objective.",
+  "z1": "Task: move to a point 600 m to the north. Group of 8 men, all fit. Known enemies: none."
+ },
+ "text+facts": {
+  "c1": {
+   "text": "An infantry group in combat.",
+   "facts": {
+    "task": "move at a point 800 m east",
+    "group": "8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated",
+    "contacts": "4 infantry 900 m west"
+   }
+  },
+  "c2": {
+   "text": "An infantry group in combat.",
+   "facts": {
+    "task": "search and destroy at a point 300 m north",
+    "group": "8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated",
+    "contacts": "1 infantry 300 m north"
+   }
+  },
+  "c3": {
+   "text": "An infantry group in combat.",
+   "facts": {
+    "task": "move at a point 500 m south",
+    "group": "8 men: 6 fit, 0 out of ammunition, 1 injured, 1 dead or incapacitated",
+    "contacts": "2 infantry 700 m east"
+   }
+  },
+  "r1": {
+   "text": "An infantry group in combat.",
+   "facts": {
+    "task": "search and destroy at a point 300 m north",
+    "group": "8 men: 1 fit, 2 out of ammunition, 2 injured, 3 dead or incapacitated",
+    "contacts": "6 infantry 100 m north; 3 infantry 100 m northeast; 1 tanks 150 m north"
+   }
+  },
+  "r2": {
+   "text": "An infantry group in combat.",
+   "facts": {
+    "task": "search and destroy at a point 300 m north",
+    "group": "8 men: 0 fit, 6 out of ammunition, 1 injured, 1 dead or incapacitated",
+    "contacts": "8 infantry 200 m north"
+   }
+  },
+  "r3": {
+   "text": "An infantry group in combat.",
+   "facts": {
+    "task": "move at a point 500 m north",
+    "group": "8 men: 4 fit, 0 out of ammunition, 1 injured, 3 dead or incapacitated",
+    "contacts": "2 tanks 200 m north; 12 infantry 250 m north"
+   }
+  },
+  "f1": {
+   "text": "An infantry group in combat.",
+   "facts": {
+    "task": "search and destroy at a point 300 m north",
+    "group": "8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated",
+    "contacts": "1 static weapon 250 m north; 2 infantry 300 m north"
+   }
+  },
+  "f2": {
+   "text": "An infantry group in combat.",
+   "facts": {
+    "task": "move at a point 600 m north",
+    "group": "8 men: 7 fit, 0 out of ammunition, 1 injured, 0 dead or incapacitated",
+    "contacts": "3 infantry 150 m north"
+   }
+  },
+  "f3": {
+   "text": "An infantry group in combat.",
+   "facts": {
+    "task": "search and destroy at a point 250 m east",
+    "group": "8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated",
+    "contacts": "4 infantry 250 m east"
+   }
+  },
+  "d1": {
+   "text": "An infantry group in combat.",
+   "facts": {
+    "task": "move at a point 600 m north",
+    "group": "8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated",
+    "contacts": "3 infantry 150 m north"
+   }
+  },
+  "d2": {
+   "text": "An infantry group in combat.",
+   "facts": {
+    "task": "move at a point 600 m north",
+    "group": "8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated",
+    "contacts": "3 infantry 900 m north"
+   }
+  },
+  "dr": {
+   "text": "An infantry group in combat.",
+   "facts": {
+    "task": "move at a point 600 m north",
+    "group": "8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated",
+    "contacts": "3 infantry 150 m south"
+   }
+  },
+  "h1": {
+   "text": "An infantry group in combat.",
+   "facts": {
+    "task": "move at a point 600 m north",
+    "group": "8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated",
+    "contacts": "4 infantry 300 m east"
+   }
+  },
+  "h2": {
+   "text": "An infantry group in combat.",
+   "facts": {
+    "task": "move at a point 600 m north",
+    "group": "8 men: 1 fit, 0 out of ammunition, 2 injured, 5 dead or incapacitated",
+    "contacts": "4 infantry 300 m east"
+   }
+  },
+  "a2": {
+   "text": "An infantry group in combat.",
+   "facts": {
+    "task": "move at a point 600 m north",
+    "group": "8 men: 0 fit, 8 out of ammunition, 0 injured, 0 dead or incapacitated",
+    "contacts": "4 infantry 300 m east"
+   }
+  },
+  "t1": {
+   "text": "An infantry group in combat.",
+   "facts": {
+    "task": "move at a point 600 m north",
+    "group": "8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated",
+    "contacts": "2 infantry 200 m north"
+   }
+  },
+  "t2": {
+   "text": "An infantry group in combat.",
+   "facts": {
+    "task": "move at a point 600 m north",
+    "group": "8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated",
+    "contacts": "2 tanks 200 m north"
+   }
+  },
+  "n1": {
+   "text": "An infantry group in combat.",
+   "facts": {
+    "task": "search and destroy at a point 300 m north",
+    "group": "8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated",
+    "contacts": "2 infantry 300 m north"
+   }
+  },
+  "n2": {
+   "text": "An infantry group in combat.",
+   "facts": {
+    "task": "search and destroy at a point 300 m north",
+    "group": "8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated",
+    "contacts": "30 infantry 300 m north"
+   }
+  },
+  "z1": {
+   "text": "An infantry group in combat.",
+   "facts": {
+    "task": "move at a point 600 m north",
+    "group": "8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated",
+    "contacts": "none"
+   }
+  }
+ },
+ "drop task": {
+  "c1": "Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 4 infantry 900 m west.",
+  "c2": "Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 1 infantry 300 m north.",
+  "c3": "Group of 8 men: 6 fit, 0 out of ammunition, 1 injured, 1 dead or incapacitated. Known enemies: 2 infantry 700 m east.",
+  "r1": "Group of 8 men: 1 fit, 2 out of ammunition, 2 injured, 3 dead or incapacitated. Known enemies: 6 infantry 100 m north; 3 infantry 100 m northeast; 1 tanks 150 m north.",
+  "r2": "Group of 8 men: 0 fit, 6 out of ammunition, 1 injured, 1 dead or incapacitated. Known enemies: 8 infantry 200 m north.",
+  "r3": "Group of 8 men: 4 fit, 0 out of ammunition, 1 injured, 3 dead or incapacitated. Known enemies: 2 tanks 200 m north; 12 infantry 250 m north.",
+  "f1": "Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 1 static weapon 250 m north; 2 infantry 300 m north.",
+  "f2": "Group of 8 men: 7 fit, 0 out of ammunition, 1 injured, 0 dead or incapacitated. Known enemies: 3 infantry 150 m north.",
+  "f3": "Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 4 infantry 250 m east.",
+  "d1": "Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 3 infantry 150 m north.",
+  "d2": "Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 3 infantry 900 m north.",
+  "dr": "Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 3 infantry 150 m south.",
+  "h1": "Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 4 infantry 300 m east.",
+  "h2": "Group of 8 men: 1 fit, 0 out of ammunition, 2 injured, 5 dead or incapacitated. Known enemies: 4 infantry 300 m east.",
+  "a2": "Group of 8 men: 0 fit, 8 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 4 infantry 300 m east.",
+  "t1": "Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 2 infantry 200 m north.",
+  "t2": "Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 2 tanks 200 m north.",
+  "n1": "Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 2 infantry 300 m north.",
+  "n2": "Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: 30 infantry 300 m north.",
+  "z1": "Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: none."
+ },
+ "drop group": {
+  "c1": "Task: move at a point 800 m east. Known enemies: 4 infantry 900 m west.",
+  "c2": "Task: search and destroy at a point 300 m north. Known enemies: 1 infantry 300 m north.",
+  "c3": "Task: move at a point 500 m south. Known enemies: 2 infantry 700 m east.",
+  "r1": "Task: search and destroy at a point 300 m north. Known enemies: 6 infantry 100 m north; 3 infantry 100 m northeast; 1 tanks 150 m north.",
+  "r2": "Task: search and destroy at a point 300 m north. Known enemies: 8 infantry 200 m north.",
+  "r3": "Task: move at a point 500 m north. Known enemies: 2 tanks 200 m north; 12 infantry 250 m north.",
+  "f1": "Task: search and destroy at a point 300 m north. Known enemies: 1 static weapon 250 m north; 2 infantry 300 m north.",
+  "f2": "Task: move at a point 600 m north. Known enemies: 3 infantry 150 m north.",
+  "f3": "Task: search and destroy at a point 250 m east. Known enemies: 4 infantry 250 m east.",
+  "d1": "Task: move at a point 600 m north. Known enemies: 3 infantry 150 m north.",
+  "d2": "Task: move at a point 600 m north. Known enemies: 3 infantry 900 m north.",
+  "dr": "Task: move at a point 600 m north. Known enemies: 3 infantry 150 m south.",
+  "h1": "Task: move at a point 600 m north. Known enemies: 4 infantry 300 m east.",
+  "h2": "Task: move at a point 600 m north. Known enemies: 4 infantry 300 m east.",
+  "a2": "Task: move at a point 600 m north. Known enemies: 4 infantry 300 m east.",
+  "t1": "Task: move at a point 600 m north. Known enemies: 2 infantry 200 m north.",
+  "t2": "Task: move at a point 600 m north. Known enemies: 2 tanks 200 m north.",
+  "n1": "Task: search and destroy at a point 300 m north. Known enemies: 2 infantry 300 m north.",
+  "n2": "Task: search and destroy at a point 300 m north. Known enemies: 30 infantry 300 m north.",
+  "z1": "Task: move at a point 600 m north. Known enemies: none."
+ },
+ "drop enemies": {
+  "c1": "Task: move at a point 800 m east. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.",
+  "c2": "Task: search and destroy at a point 300 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.",
+  "c3": "Task: move at a point 500 m south. Group of 8 men: 6 fit, 0 out of ammunition, 1 injured, 1 dead or incapacitated.",
+  "r1": "Task: search and destroy at a point 300 m north. Group of 8 men: 1 fit, 2 out of ammunition, 2 injured, 3 dead or incapacitated.",
+  "r2": "Task: search and destroy at a point 300 m north. Group of 8 men: 0 fit, 6 out of ammunition, 1 injured, 1 dead or incapacitated.",
+  "r3": "Task: move at a point 500 m north. Group of 8 men: 4 fit, 0 out of ammunition, 1 injured, 3 dead or incapacitated.",
+  "f1": "Task: search and destroy at a point 300 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.",
+  "f2": "Task: move at a point 600 m north. Group of 8 men: 7 fit, 0 out of ammunition, 1 injured, 0 dead or incapacitated.",
+  "f3": "Task: search and destroy at a point 250 m east. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.",
+  "d1": "Task: move at a point 600 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.",
+  "d2": "Task: move at a point 600 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.",
+  "dr": "Task: move at a point 600 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.",
+  "h1": "Task: move at a point 600 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.",
+  "h2": "Task: move at a point 600 m north. Group of 8 men: 1 fit, 0 out of ammunition, 2 injured, 5 dead or incapacitated.",
+  "a2": "Task: move at a point 600 m north. Group of 8 men: 0 fit, 8 out of ammunition, 0 injured, 0 dead or incapacitated.",
+  "t1": "Task: move at a point 600 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.",
+  "t2": "Task: move at a point 600 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.",
+  "n1": "Task: search and destroy at a point 300 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.",
+  "n2": "Task: search and destroy at a point 300 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated.",
+  "z1": "Task: move at a point 600 m north. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated."
+ },
+ "_question": {
+  "instructions": "Choose the infantry group's next action given its state.",
+  "options": {
+   "continue": "keep the current task: the group can fight and the enemies are far away or clearly weaker",
+   "retreat": "withdraw from the contacts: the group has lost most of its fighting men, is out of ammunition, or faces much stronger enemies close by",
+   "flank": "maneuver around the contacts: the group can fight, but a comparable enemy force or a static weapon close ahead blocks its task"
+  }
+ }
+}

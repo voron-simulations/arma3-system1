@@ -13,7 +13,10 @@ Arma 3 addon: SQF (`addons/`, HEMTT) and a Rust extension (`src/`, arma-rs). Lay
 - Option names in `DECISION_OPTIONS` must match the `switch` cases in `fnc_applyDecision`.
 - SQF tests (`addons/*/tests`) run in Arma 3 via `hemtt test`, which launches the game: ask before running it.
   Keep `fnc_collectContext`, its tests, [docs/reference/context-format.md](docs/reference/context-format.md)
-  and the `shipped` rendering in `tools/ablation.py` in line.
+  and its Python copy in `tools/sqf_mirror.py` in line; `tools/finetune/tests/test_rendering.py` checks the copy
+  against the SQF tests, the doc and `tests/model.rs`.
+- `tools/finetune` (fine-tuning and evaluation harness) runs only in Docker on GPU via `tools/finetune/run.sh`:
+  [docs/guides/fine-tuning.md](docs/guides/fine-tuning.md).
 - In SQF `[a, b] select cond` evaluates both branches; use `if` when one would fail, e.g. divide by zero.
 - Function tag is `System1` (`System1_fnc_*`); CBA settings are `system1_*`.
 - `unwrap`/`expect` are denied outside tests (`[workspace.lints.clippy]`; tests exempt via `clippy.toml`).

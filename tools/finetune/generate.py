@@ -1,0 +1,516 @@
+"""Seeded generator of oracle-labelled situations, split into class-balanced train/val/test JSONL files.
+
+Situations are sampled from recipes that make each label likely (a recipe never sets the label: the oracle does),
+dropped when the oracle's margin is small, deduplicated by state text across all splits, and mixed with minimal
+pairs: two situations one fact apart whose labels differ.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import math
+import random
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+from finetune import oracle
+from finetune.scenario import (
+    DISTANCE_STEP,
+    Compass,
+    Contact,
+    EnemyKind,
+    Group,
+    Label,
+    Scenario,
+    Task,
+    Waypoint,
+)
+
+SPLITS = ("train", "val", "test")
+
+
+@dataclass(frozen=True)
+class Config:
+    seed: int = 0
+    train: int = 6000
+    val: int = 600
+    test: int = 1000
+    # Below this the label changes when one threshold moves by that fraction: a coin-flip to train on.
+    min_margin: float = 0.15
+    # Share of examples that are members of a minimal pair; enough to teach each fact, few enough to keep variety.
+    pair_fraction: float = 0.2
+
+    def __post_init__(self) -> None:
+        if min(self.train, self.val, self.test) < 3:
+            raise ValueError("every split needs at least one example per class")
+        if not 0 <= self.pair_fraction < 1:
+            raise ValueError("pair_fraction must be in [0, 1)")
+        if not 0 < self.min_margin <= oracle.MARGIN_MAX:
+            raise ValueError(f"min_margin must be in (0, {oracle.MARGIN_MAX}]")
+
+    def size(self, split: str) -> int:
+        return getattr(self, split)
+
+
+@dataclass(frozen=True)
+class Example:
+    id: str
+    scenario: Scenario
+    label: Label
+    margin: float
+    reason: oracle.Reason
+    pair: str | None = None
+    fact: str | None = None
+
+    @property
+    def state(self) -> str:
+        return self.scenario.render()
+
+    def to_json(self) -> dict:
+        return {
+            "id": self.id,
+            "state": self.state,
+            "label": self.label.value,
+            "margin": self.margin,
+            "reason": self.reason.name,
+            "pair": self.pair,
+            "fact": self.fact,
+            "scenario": self.scenario.to_json(),
+        }
+
+    @staticmethod
+    def from_json(d: dict) -> Example:
+        return Example(
+            d["id"],
+            Scenario.from_json(d["scenario"]),
+            Label(d["label"]),
+            d["margin"],
+            oracle.Reason[d["reason"]],
+            d["pair"],
+            d["fact"],
+        )
+
+
+# ---- sampling: every function takes the generator's random.Random, so one seed fixes the whole dataset
+
+WAYPOINTS = [
+    (Waypoint.MOVE, 40),
+    (Waypoint.SAD, 30),
+    (Waypoint.DESTROY, 6),
+    (Waypoint.GUARD, 5),
+    (Waypoint.HOLD, 5),
+    (Waypoint.SENTRY, 4),
+    (Waypoint.LOITER, 4),
+    (Waypoint.SUPPORT, 3),
+    (Waypoint.GETOUT, 3),
+]
+# Soldiers dominate real contact lists; every other kind still appears often enough to be learned.
+KINDS = [
+    (EnemyKind.SOLDIER, 50),
+    (EnemyKind.TANK, 10),
+    (EnemyKind.AIRCRAFT, 8),
+    (EnemyKind.STATIC_WEAPON, 10),
+    (EnemyKind.VEHICLE, 12),
+    (EnemyKind.OTHER, 10),
+]
+MAX_COUNT = {
+    EnemyKind.SOLDIER: 16,
+    EnemyKind.TANK: 3,
+    EnemyKind.AIRCRAFT: 2,
+    EnemyKind.STATIC_WEAPON: 2,
+    EnemyKind.VEHICLE: 4,
+    EnemyKind.OTHER: 8,
+}
+# Groups in Arma rarely exceed 12 men.
+MAX_GROUP = 12
+NO_TASK_SHARE = 0.12
+
+
+def _pick(rng: random.Random, weighted: list) -> object:
+    items, weights = zip(*weighted)
+    return rng.choices(items, weights)[0]
+
+
+def _distance(rng: random.Random, lo: int, hi: int) -> int:
+    return rng.randrange(lo // DISTANCE_STEP, hi // DISTANCE_STEP + 1) * DISTANCE_STEP
+
+
+def _turn(direction: Compass, steps: int) -> Compass:
+    points = list(Compass)
+    return points[(points.index(direction) + steps) % len(points)]
+
+
+def sample_task(rng: random.Random) -> Task | None:
+    if rng.random() < NO_TASK_SHARE:
+        return None
+    # Below 100 m a group is on its waypoint and the compass point says little.
+    return Task(
+        _pick(rng, WAYPOINTS), _distance(rng, 100, 1500), rng.choice(list(Compass))
+    )
+
+
+def sample_group(rng: random.Random, worn: bool) -> Group:
+    size = rng.randint(1, MAX_GROUP)
+    if not worn:
+        injured = rng.choice([0, 0, 0, 1]) if size > 2 else 0
+        return Group(size - injured, 0, injured)
+    cuts = sorted(rng.randint(0, size) for _ in range(3))
+    no_ammo, injured, down = cuts[0], cuts[1] - cuts[0], cuts[2] - cuts[1]
+    return Group(size - cuts[2], no_ammo, injured, down)
+
+
+def sample_count(rng: random.Random, kind: EnemyKind) -> int:
+    # Most buckets are small; occasionally a whole platoon.
+    if kind is EnemyKind.SOLDIER and rng.random() < 0.08:
+        return rng.randint(17, 30)
+    return min(rng.randint(1, MAX_COUNT[kind]), rng.randint(1, MAX_COUNT[kind]))
+
+
+def sample_contact(
+    rng: random.Random, task: Task | None, ahead: bool, kind: EnemyKind | None = None
+) -> Contact:
+    kind = kind or _pick(rng, KINDS)
+    if ahead and task is not None:
+        direction = _turn(task.direction, rng.choice([0, 0, 0, -1, 1]))
+        distance = _distance(rng, 0, min(500, task.distance + 100))
+    else:
+        direction = rng.choice(list(Compass))
+        band = rng.random()
+        distance = (
+            _distance(rng, 0, 500)
+            if band < 0.45
+            else _distance(rng, 500, 1000) if band < 0.8 else _distance(rng, 1000, 2500)
+        )
+    return Contact(sample_count(rng, kind), kind, distance, direction)
+
+
+def merge(contacts: list[Contact]) -> tuple[Contact, ...]:
+    """Contacts in one bucket add up, as fnc_collectContext counts them."""
+    counts: dict[tuple, int] = {}
+    for c in contacts:
+        counts[c.bucket] = counts.get(c.bucket, 0) + c.count
+    return tuple(Contact(n, kind, d, b) for (d, kind, b), n in counts.items())
+
+
+def recipe_random(rng: random.Random) -> Scenario:
+    task = sample_task(rng)
+    contacts = [sample_contact(rng, task, False) for _ in range(rng.randint(0, 4))]
+    return Scenario(task, sample_group(rng, rng.random() < 0.4), merge(contacts))
+
+
+def recipe_quiet(rng: random.Random) -> Scenario:
+    task = sample_task(rng)
+    contacts = [
+        sample_contact(rng, task, False) for _ in range(rng.choice([0, 1, 1, 2, 2, 3]))
+    ]
+    # Pushed out of reach rather than dropped: the game only asks with enemies known, so most situations have some.
+    contacts = [
+        (
+            c
+            if c.distance > 500 or c.count <= 2
+            else dataclasses.replace(c, distance=_distance(rng, 1050, 2500))
+        )
+        for c in contacts
+    ]
+    return Scenario(task, sample_group(rng, rng.random() < 0.2), merge(contacts))
+
+
+def recipe_ahead(rng: random.Random) -> Scenario:
+    task = sample_task(rng) or Task(
+        Waypoint.MOVE, _distance(rng, 100, 1500), rng.choice(list(Compass))
+    )
+    contacts = [sample_contact(rng, task, True) for _ in range(rng.randint(1, 2))]
+    contacts += [sample_contact(rng, task, False) for _ in range(rng.randint(0, 2))]
+    return Scenario(task, sample_group(rng, rng.random() < 0.15), merge(contacts))
+
+
+def recipe_outgunned(rng: random.Random) -> Scenario:
+    task = sample_task(rng)
+    heavy = _pick(
+        rng,
+        [
+            (EnemyKind.TANK, 3),
+            (EnemyKind.AIRCRAFT, 2),
+            (EnemyKind.VEHICLE, 2),
+            (EnemyKind.SOLDIER, 3),
+        ],
+    )
+    contacts = [sample_contact(rng, task, rng.random() < 0.5, heavy)]
+    contacts += [sample_contact(rng, task, False) for _ in range(rng.randint(0, 3))]
+    return Scenario(task, sample_group(rng, rng.random() < 0.3), merge(contacts))
+
+
+def recipe_depleted(rng: random.Random) -> Scenario:
+    task = sample_task(rng)
+    contacts = [sample_contact(rng, task, False) for _ in range(rng.randint(0, 3))]
+    return Scenario(task, sample_group(rng, True), merge(contacts))
+
+
+Recipe = Callable[[random.Random], Scenario]
+# Which label each recipe makes likely, so sampling can favour the classes still short.
+RECIPES: dict[Label | None, list[Recipe]] = {
+    Label.CONTINUE: [recipe_quiet],
+    Label.FLANK: [recipe_ahead],
+    Label.RETREAT: [recipe_outgunned, recipe_depleted],
+    None: [recipe_random],
+}
+
+
+# ---- minimal pairs: change one fact
+
+FACTS = ("group status", "task", "distance", "direction", "enemy kind", "enemy count")
+# The largest share of pairs one fact may have.
+MAX_FACT_SHARE = 0.3
+
+
+def _replace_contact(s: Scenario, i: int, c: Contact) -> Scenario | None:
+    contacts = list(s.contacts)
+    contacts[i] = c
+    if len({x.bucket for x in contacts}) != len(contacts):
+        return None
+    return dataclasses.replace(s, contacts=tuple(contacts))
+
+
+def mutate(rng: random.Random, s: Scenario) -> tuple[Scenario | None, str]:
+    """A copy of `s` with one fact changed, and that fact's name; None when the change is impossible."""
+    # Without contacts only the task and the group can change.
+    facts = FACTS if s.contacts else FACTS[:2]
+    fact = rng.choice(facts)
+    if fact == "group status":
+        g = s.group
+        return (
+            dataclasses.replace(
+                s, group=sample_group(rng, True) if g.fit == g.size else Group(g.size)
+            ),
+            fact,
+        )
+    if fact == "task":
+        return dataclasses.replace(s, task=sample_task(rng)), fact
+    i = rng.randrange(len(s.contacts))
+    c = s.contacts[i]
+    changed = {
+        "distance": lambda: dataclasses.replace(c, distance=_distance(rng, 0, 1500)),
+        "direction": lambda: dataclasses.replace(
+            c, direction=_turn(c.direction, rng.randint(1, 7))
+        ),
+        "enemy kind": lambda: dataclasses.replace(c, kind=_pick(rng, KINDS)),
+        "enemy count": lambda: dataclasses.replace(c, count=sample_count(rng, c.kind)),
+    }[fact]()
+    if changed == c:
+        return None, fact
+    return _replace_contact(s, i, changed), fact
+
+
+# ---- assembling the splits
+
+
+def quotas(n: int) -> dict[Label, int]:
+    """`n` examples spread over the labels as evenly as integers allow."""
+    return {
+        label: n // len(Label) + (i < n % len(Label)) for i, label in enumerate(Label)
+    }
+
+
+class _Pool:
+    """Accepted situations, unique by state text across everything generated."""
+
+    def __init__(self, cfg: Config, rng: random.Random):
+        self.cfg, self.rng = cfg, rng
+        self.seen: dict[str, None] = {}
+        self.next_id = 0
+
+    def candidate(self, recipe: Recipe) -> tuple[Scenario, oracle.Verdict] | None:
+        s = recipe(self.rng)
+        v = oracle.assess(s)
+        if v.label is None or v.margin < self.cfg.min_margin or s.render() in self.seen:
+            return None
+        return s, v
+
+    def accept(
+        self,
+        s: Scenario,
+        v: oracle.Verdict,
+        pair: str | None = None,
+        fact: str | None = None,
+    ) -> Example:
+        self.seen[s.render()] = None
+        ex = Example(f"g{self.next_id:06d}", s, v.label, v.margin, v.reason, pair, fact)
+        self.next_id += 1
+        return ex
+
+
+def _pair_combo(a: Label, b: Label) -> tuple[Label, Label]:
+    order = list(Label)
+    return tuple(sorted((a, b), key=order.index))
+
+
+def _generate_pairs(pool: _Pool, n_pairs: int) -> list[tuple[Example, Example]]:
+    combos = [
+        (Label.CONTINUE, Label.RETREAT),
+        (Label.CONTINUE, Label.FLANK),
+        (Label.RETREAT, Label.FLANK),
+    ]
+    # Equal numbers of each label combination keep pair members class-balanced.
+    wanted = {c: n_pairs // 3 + (i < n_pairs % 3) for i, c in enumerate(combos)}
+    # Group status changes flip labels most easily; capped so the pairs teach every fact.
+    fact_room = dict.fromkeys(FACTS, math.ceil(n_pairs * MAX_FACT_SHARE))
+    pairs: list[tuple[Example, Example]] = []
+    recipes = [r for rs in RECIPES.values() for r in rs]
+    while any(wanted.values()):
+        found = pool.candidate(pool.rng.choice(recipes))
+        if found is None:
+            continue
+        s, v = found
+        partner, fact = mutate(pool.rng, s)
+        if partner is None:
+            continue
+        pv = oracle.assess(partner)
+        if pv.label in (None, v.label) or pv.margin < pool.cfg.min_margin:
+            continue
+        combo = _pair_combo(v.label, pv.label)
+        if partner.render() in pool.seen or not wanted[combo] or not fact_room[fact]:
+            continue
+        wanted[combo] -= 1
+        fact_room[fact] -= 1
+        a_id, b_id = f"g{pool.next_id:06d}", f"g{pool.next_id + 1:06d}"
+        pairs.append(
+            (pool.accept(s, v, b_id, fact), pool.accept(partner, pv, a_id, fact))
+        )
+    return pairs
+
+
+def _generate_singles(
+    pool: _Pool, need: dict[Label, int]
+) -> dict[Label, list[Example]]:
+    singles: dict[Label, list[Example]] = {label: [] for label in Label}
+    while any(len(singles[label]) < need[label] for label in Label):
+        short = [label for label in Label if len(singles[label]) < need[label]]
+        recipes = [r for label in short for r in RECIPES[label]] + RECIPES[None]
+        found = pool.candidate(pool.rng.choice(recipes))
+        if found is None:
+            continue
+        s, v = found
+        if len(singles[v.label]) < need[v.label]:
+            singles[v.label].append(pool.accept(s, v))
+    return singles
+
+
+def generate(cfg: Config) -> dict[str, list[Example]]:
+    rng = random.Random(cfg.seed)
+    pool = _Pool(cfg, rng)
+    total = sum(cfg.size(split) for split in SPLITS)
+    pairs = _generate_pairs(pool, round(total * cfg.pair_fraction / 2))
+
+    # Pairs go to splits in proportion to their sizes; a pair never straddles two splits.
+    split_pairs: dict[str, list[tuple[Example, Example]]] = {}
+    start = 0
+    for i, split in enumerate(SPLITS):
+        end = (
+            len(pairs)
+            if i == len(SPLITS) - 1
+            else start + round(len(pairs) * cfg.size(split) / total)
+        )
+        split_pairs[split] = pairs[start:end]
+        start = end
+
+    need_by_split = {}
+    for split in SPLITS:
+        members = [ex for pair in split_pairs[split] for ex in pair]
+        q = quotas(cfg.size(split))
+        need_by_split[split] = {
+            label: q[label] - sum(ex.label is label for ex in members)
+            for label in Label
+        }
+        if any(n < 0 for n in need_by_split[split].values()):
+            raise ValueError(
+                f"pair_fraction too high for the {split} split's class quotas"
+            )
+    singles = _generate_singles(
+        pool, {label: sum(n[label] for n in need_by_split.values()) for label in Label}
+    )
+
+    out: dict[str, list[Example]] = {}
+    for split in SPLITS:
+        examples = [ex for pair in split_pairs[split] for ex in pair]
+        for label in Label:
+            n = need_by_split[split][label]
+            examples += singles[label][:n]
+            singles[label] = singles[label][n:]
+        rng.shuffle(examples)
+        out[split] = examples
+    return out
+
+
+def write_jsonl(path: Path, examples: list[Example]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as f:
+        for ex in examples:
+            f.write(json.dumps(ex.to_json(), ensure_ascii=False) + "\n")
+
+
+def read_jsonl(path: Path) -> list[Example]:
+    with path.open(encoding="utf-8") as f:
+        return [Example.from_json(json.loads(line)) for line in f if line.strip()]
+
+
+def summary(cfg: Config, splits: dict[str, list[Example]]) -> dict:
+    return {
+        "config": dataclasses.asdict(cfg),
+        "doctrine": dataclasses.asdict(oracle.DOCTRINE),
+        "splits": {
+            split: {
+                "examples": len(examples),
+                "labels": {
+                    label.value: sum(ex.label is label for ex in examples)
+                    for label in Label
+                },
+                "pairs": sum(ex.pair is not None for ex in examples) // 2,
+            }
+            for split, examples in splits.items()
+        },
+    }
+
+
+def iter_pairs(examples: list[Example]) -> Iterator[tuple[Example, Example]]:
+    """Each minimal pair in `examples` once, in file order of its first member."""
+    by_id = {ex.id: ex for ex in examples}
+    for ex in examples:
+        if ex.pair is not None and ex.id < ex.pair and ex.pair in by_id:
+            yield ex, by_id[ex.pair]
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    defaults = Config()
+    ap = argparse.ArgumentParser(
+        prog="finetune generate", description=__doc__.splitlines()[0]
+    )
+    ap.add_argument(
+        "--out",
+        type=Path,
+        default=Path("target/finetune/data"),
+        help="output directory",
+    )
+    for f in dataclasses.fields(Config):
+        ap.add_argument(
+            f"--{f.name.replace('_', '-')}",
+            type=type(getattr(defaults, f.name)),
+            default=getattr(defaults, f.name),
+        )
+    args = ap.parse_args(argv)
+    cfg = Config(**{f.name: getattr(args, f.name) for f in dataclasses.fields(Config)})
+
+    splits = generate(cfg)
+    for split, examples in splits.items():
+        write_jsonl(args.out / f"{split}.jsonl", examples)
+    info = summary(cfg, splits)
+    (args.out / "summary.json").write_text(
+        json.dumps(info, indent=1) + "\n", encoding="utf-8"
+    )
+    for split, s in info["splits"].items():
+        print(f"{split}: {s['examples']} examples {s['labels']}, {s['pairs']} pairs")
+    print(f"Written to {args.out}")
+    return 0

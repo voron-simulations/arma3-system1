@@ -9,7 +9,6 @@ option descriptions, and reports which choices match the expected ones. See docs
 """
 import argparse
 import json
-import re
 import sys
 import threading
 import time
@@ -18,8 +17,10 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from sqf_mirror import (COMPASS_POINTS, STATUSES, contact_key, contact_phrase, group_sentence, sqf_question,
+                        state_text, task_sentence)
+
 ROOT = Path(__file__).resolve().parent.parent
-QUESTION = ROOT / "addons" / "decision" / "script_component.hpp"
 
 # ---- scenarios: id, expected, label, task (type, m, direction), group (fit, no ammo, injured, down), enemies
 # Expected answers are judgment calls; f3 could fairly be continue.
@@ -53,13 +54,11 @@ PAIRS = [("d1", "d2", "distance"), ("d1", "dr", "direction"), ("h1", "h2", "casu
          ("t1", "t2", "enemy type"), ("n1", "n2", "enemy count")]
 CLASSES = ["continue", "retreat", "flank"]
 
-# ---- state renderings; "shipped" mirrors fnc_collectContext and changes with it
+# ---- state renderings; "shipped" is sqf_mirror's copy of fnc_collectContext, the others vary it
 TASKS = {"SAD": "search and destroy", "MOVE": "move"}
 SHORT_NOUNS = {"inf": "infantry", "armor": "tanks", "static": "static weapon"}
-NOUNS = {"inf": ("soldier", "soldiers"), "armor": ("tank", "tanks"), "static": ("static weapon", "static weapons")}
-STATUS = ["fit", "out of ammunition", "injured", "dead or incapacitated"]
-DEG = {d: i * 45 for i, d in enumerate(
-    ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"])}
+KINDS = {"inf": "soldier", "armor": "tank", "static": "static weapon"}
+DEG = {d: i * 45 for i, d in enumerate(COMPASS_POINTS)}
 
 
 def task_base(t):
@@ -67,7 +66,7 @@ def task_base(t):
 
 
 def task_shipped(t):
-    return f"Task: {TASKS[t[0]]} {'to' if t[0] == 'MOVE' else 'at'} a point {t[1]} m to the {t[2]}."
+    return task_sentence(*t)
 
 
 def men(g):
@@ -75,13 +74,13 @@ def men(g):
 
 
 def group_base(g):
-    return f"Group of {men(g)}: " + ", ".join(f"{n} {s}" for n, s in zip(g, STATUS)) + "."
+    return group_sentence(*g)
 
 
 def group_omit_zero(g):
     if g[0] == sum(g):
         return f"Group of {men(g)}, all fit."
-    return f"Group of {men(g)}: " + ", ".join(f"{n} {s}" for n, s in zip(g, STATUS) if n) + "."
+    return f"Group of {men(g)}: " + ", ".join(f"{n} {s}" for n, s in zip(g, STATUSES) if n) + "."
 
 
 def relation(task_dir, contact_dir):
@@ -94,11 +93,9 @@ def contacts(cs, t, wording=False, relative=False):
         return "Known enemies: none."
 
     def one(n, c, d, b):
-        noun = NOUNS[c][n != 1] if wording else SHORT_NOUNS[c]
-        where = f"{d} m to the {b}" if wording else f"{d} m {b}"
-        return f"{n} {noun} {where}" + (f", {relation(t[2], b)}" if relative else "")
-    # fnc_collectContext's order: distance, then kind, then direction.
-    ordered_cs = sorted(cs, key=lambda c: (c[2], NOUNS[c[1]][0], c[3]))
+        phrase = contact_phrase(n, KINDS[c], d, b) if wording else f"{n} {SHORT_NOUNS[c]} {d} m {b}"
+        return phrase + (f", {relation(t[2], b)}" if relative else "")
+    ordered_cs = sorted(cs, key=lambda c: contact_key(c[2], KINDS[c[1]], c[3]))
     return "Known enemies: " + "; ".join(one(*c) for c in ordered_cs) + "."
 
 
@@ -120,7 +117,7 @@ SHIPPED_RENDERING = "shipped"
 RENDERINGS = {
     "base": prose(),
     "omit zero counts": prose(group=group_omit_zero),
-    SHIPPED_RENDERING: prose(task=task_shipped, wording=True),
+    SHIPPED_RENDERING: lambda s: state_text(s[3], s[4], [(n, KINDS[c], d, b) for n, c, d, b in s[5]]),
     "relative to objective": prose(relative=True),
     "one line per part": prose(sep="\n"),
     "enemies first": prose(order="cgt"),
@@ -133,15 +130,6 @@ RENDERINGS = {
 
 
 # ---- question variants, built from the SQF question
-def sqf_question():
-    """DECISION_INSTRUCTIONS and DECISION_OPTIONS as SQF defines them."""
-    text = re.sub(r"\\\r?\n", " ", QUESTION.read_text(encoding="utf-8"))
-    instructions = re.search(r'#define DECISION_INSTRUCTIONS "(.*)"', text).group(1)
-    options_line = re.search(r"#define DECISION_OPTIONS (.*)", text).group(1)
-    options = dict(re.findall(r'\["(\w+)",\s*"([^"]*)"\]', options_line))
-    return instructions, options
-
-
 INSTRUCTIONS, OPTIONS = sqf_question()
 DESCRIBE = ("The state describes an infantry group: its task, its men and the enemies it knows about."
             " Choose the group's next action.")
