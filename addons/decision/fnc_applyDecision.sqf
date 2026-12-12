@@ -1,7 +1,7 @@
 #include "script_component.hpp"
 
 /*
- * Applies a decision from the model by inserting a temporary waypoint.
+ * Applies a decision from the model by inserting, keeping or deleting a temporary maneuver waypoint.
  * Arguments: 0: group id <NUMBER>, 1: choice, one of DECISION_OPTIONS <STRING>,
  *   2: [option, probability] pairs in DECISION_OPTIONS order <ARRAY>, 3: confidence <NUMBER>
  */
@@ -16,12 +16,12 @@ _group setVariable [QGVAR(inFlight), false];
 
 INFO_4("group %1 decision %2, probabilities %3, confidence %4",_group,_choice,_probabilities,_confidence);
 
-// The previous maneuver is stale whatever the new choice is; reversed because deleting shifts indices.
-private _stale = waypoints _group;
-reverse _stale;
-{
-    if (waypointName _x == MANEUVER_WP_NAME) then { deleteWaypoint _x };
-} forEach _stale;
+// Recomputing a maneuver from where the group now stands every tick would keep it from ever completing.
+if (_choice == ([_group, true] call FUNCMAIN(clearManeuvers))) exitWith {
+    INFO_2("group %1: %2 in progress, kept",_group,_choice);
+};
+// Continue resumes the group's own task; another maneuver replaces this one.
+[_group, false] call FUNCMAIN(clearManeuvers);
 
 if (_choice == "continue") exitWith {};
 
@@ -69,3 +69,4 @@ _wp setWaypointType "MOVE";
 _wp setWaypointBehaviour _behaviour;
 _wp setWaypointSpeed _speed;
 _group setCurrentWaypoint _wp;
+_group setVariable [QGVAR(maneuver), _choice];

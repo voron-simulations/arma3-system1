@@ -16,8 +16,13 @@ private _leader = leader _group;
 
 private _task = "Task: none.";
 private _waypoints = waypoints _group;
-private _wpIndex = currentWaypoint _group;
-if (_wpIndex < count _waypoints) then {
+// The group's own task, not the maneuver ahead of it: judged on the maneuver, the model answered continue and so
+// cancelled it, then chose it again on the next tick.
+private _wpIndex = -1;
+for "_i" from currentWaypoint _group to (count _waypoints - 1) do {
+    if (waypointName (_waypoints select _i) != MANEUVER_WP_NAME) exitWith { _wpIndex = _i };
+};
+if (_wpIndex >= 0) then {
     private _wp = _waypoints select _wpIndex;
     private _wpPos = waypointPosition _wp;
     private _wpType = waypointType _wp;

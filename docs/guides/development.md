@@ -19,8 +19,9 @@ hemtt check && hemtt build   # hemtt needs at least one git commit; packs *.dll 
 ## SQF tests
 
 `addons/*/tests/*.sqf` run in Arma 3 through `hemtt test`, which builds the mod, launches the game and reports
-results; they don't run in CI. They cover the [context format](../reference/context-format.md) and a decision
-round trip through the extension, so they need the Windows library at the repo root and Laya running, as below.
+results; they don't run in CI. They cover the [context format](../reference/context-format.md), how a decision
+sets the maneuver waypoint, and a decision round trip through the extension, so they need the Windows library at
+the repo root and Laya running, as below.
 
 ```sh
 cargo build --release && cp target/release/system1.dll system1_x64.dll

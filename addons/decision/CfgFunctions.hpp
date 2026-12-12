@@ -4,6 +4,7 @@ class CfgFunctions {
             PATHTO_FNC(makeDecisions);
             PATHTO_FNC(collectContext);
             PATHTO_FNC(applyDecision);
+            PATHTO_FNC(clearManeuvers);
             PATHTO_FNC(onDecisionError);
         };
     };

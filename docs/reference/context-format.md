@@ -9,7 +9,7 @@ Task: search and destroy at a point 400 m to the northeast. Group of 8 men: 4 fi
 
 | Sentence | Content |
 | --- | --- |
-| `Task:` | The current waypoint as an action, distance and direction; `Task: none.` without a waypoint |
+| `Task:` | The group's own task: its first waypoint from the current one on that is not a `system1_maneuver` waypoint, as an action, distance and direction; `Task: none.` without one |
 | `Group of` | The units Arma lists in the group, by status as below, zero counts included |
 | `Known enemies:` | Known enemies counted by kind, distance and direction, nearest first and separated by `;`; `Known enemies: none.` without any |
 
@@ -39,3 +39,10 @@ In [ablation runs](../guides/model-evaluation.md) over staged situations, Clef F
 `TASK … GRP … CONTACTS` form, and worse when the zero counts were left out (`Group of 8 men, all fit.`). With the
 current option descriptions, listing the enemies first, one sentence per line, or giving each enemy's bearing
 relative to the objective did no better.
+
+## Why the task skips the maneuver
+
+`retreat` and `flank` insert a `system1_maneuver` waypoint ahead of the group's own and make it current. Shown that
+waypoint, the model judged the maneuver rather than the task it was meant to unblock, answered `continue`, which
+cancels the maneuver, and chose it again on the next tick. A repeated choice keeps the maneuver in progress
+instead of recomputing it, so it can complete.

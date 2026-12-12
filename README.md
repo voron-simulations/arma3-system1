@@ -27,7 +27,8 @@ Windows or Linux server (`system1_x64.dll` / `system1_x64.so`), with CBA_A3 load
 
    It runs until the whole group is dead, skipping ticks with no known enemies or a request still in flight.
 4. Watch the server RPT: each decision is logged with its probabilities and confidence, and `retreat` / `flank`
-   add a `system1_maneuver` waypoint.
+   add a `system1_maneuver` waypoint ahead of the group's own, kept while the same answer repeats and removed by
+   `continue`.
 
 ## Documentation
 

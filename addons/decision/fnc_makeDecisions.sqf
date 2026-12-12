@@ -27,6 +27,9 @@ _group setVariable [QGVAR(id), _id];
 while { units _group findIf { alive _x } >= 0 } do {
     sleep GVARMAIN(interval);
 
+    // Before the skips below: a completed maneuver must go even with no decision due, or a CYCLE waypoint could lead back to it.
+    [_group, true] call FUNCMAIN(clearManeuvers);
+
     // One request at a time per group; a slow model must not queue up stale decisions.
     if (_group getVariable [QGVAR(inFlight), false]) then { continue };
     // Nothing to decide about without known enemies.
