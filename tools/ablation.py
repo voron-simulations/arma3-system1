@@ -117,7 +117,8 @@ SHIPPED_RENDERING = "shipped"
 RENDERINGS = {
     "base": prose(),
     "omit zero counts": prose(group=group_omit_zero),
-    SHIPPED_RENDERING: lambda s: state_text(s[3], s[4], [(n, KINDS[c], d, b) for n, c, d, b in s[5]]),
+    # The staged situations have no cover: they predate it, and their expected answers assume none.
+    SHIPPED_RENDERING: lambda s: state_text(s[3], s[4], [(n, KINDS[c], d, b) for n, c, d, b in s[5]], []),
     "relative to objective": prose(relative=True),
     "one line per part": prose(sep="\n"),
     "enemies first": prose(order="cgt"),

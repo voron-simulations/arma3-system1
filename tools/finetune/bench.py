@@ -44,13 +44,14 @@ def throughput(agent, steps: int, warmup: int, batch_size: int, base: Path) -> d
     mcfg = json.loads((base / "rl_agent_config.json").read_text(encoding="utf-8"))
     model, device = agent.model, agent.device
     cases = handset.CASES
-    order = list(range(len(question.OPTION_NAMES)))
+    order = list(range(len(question.SHIPPED.names)))
     items = [
         train.build_item(
             agent.tok,
             mcfg,
             cases[i % len(cases)].scenario.render(),
             cases[i % len(cases)].label,
+            question.SHIPPED,
             order,
         )
         for i in range(batch_size)

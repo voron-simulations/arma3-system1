@@ -1,18 +1,24 @@
 """Rule-based labeller: the doctrine of DECISION_OPTIONS' descriptions as explicit thresholds.
 
-`decide` applies the rules; `assess` also measures how far the answer is from a decision boundary, by scaling each
-threshold until the answer changes, so that the generator can drop situations a reasonable reader could answer
-either way. Rules, in order:
+`measure` reads the facts the descriptions talk about from a situation; each option has a rule that says, from those
+facts, whether its description applies and why. Several can apply: the label for a set of offered options is the
+applicable one ranked highest, and none when no offered option applies. `assess` also measures how far that answer
+is from a decision boundary, by scaling each threshold until it changes, so that the generator can drop situations
+a reasonable reader could answer either way.
 
-1. retreat when the group has lost most of its fighting men or ammunition (the two leave it without combat power);
-2. retreat when the enemies within reach are much stronger than the group, armor counting heavily;
-3. flank when a static weapon, or a comparable force, stands close ahead: near the line to the objective, between
-   the group and the objective or on it. On a search and destroy task enemies on the objective are its target, so
-   only a comparable force blocks it; on any other task (a point to reach), even a small force on the route does.
-   A group on its waypoint (50 m or less) has no route and no meaningful bearing to it: enemies near the waypoint,
-   in any direction, are on the objective, and only a comparable force blocks it, whatever the task;
-4. continue when the enemies within reach are clearly weaker or there are none;
-5. otherwise no option's condition holds (a comparable force close by, not in the way): no label.
+| Option | Rank | Applies when |
+| --- | --- | --- |
+| cover | 4 | the group can fight, faces enemies it cannot fight in the open (much stronger, armor or aircraft within reach), and usable cover is close by |
+| retreat | 3 | the group has lost most of its fighting men or ammunition, or the enemies within reach are much stronger |
+| flank | 2 | the group can fight, the enemies are not much stronger, and a static weapon or a comparable force stands close ahead |
+| continue | 1 | the group can fight and the enemies within reach are clearly weaker or there are none |
+
+With continue, flank and retreat offered and no cover in the state, the labels are those of the three-step cascade
+this replaced (tests/data/legacy_oracle.json). "Close ahead" is near the line to the objective, between the group and
+the objective or on it. On a search and destroy task enemies on the objective are its target, so only a comparable
+force blocks it; on any other task (a point to reach), even a small force on the route does. A group on its waypoint
+(50 m or less) has no route and no meaningful bearing to it: enemies near the waypoint, in any direction, are on the
+objective, and only a comparable force blocks it, whatever the task.
 """
 
 from __future__ import annotations
@@ -21,9 +27,12 @@ import dataclasses
 import enum
 import functools
 import math
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 
-from finetune.scenario import Contact, EnemyKind, Label, Scenario, Task, Waypoint
+from finetune.question import SHIPPED, OptionSet
+from finetune.scenario import Contact, Cover, EnemyKind, Scenario, Task, Waypoint
 
 # Enemies on these tasks' objective are what the group was sent for, not an obstacle.
 ATTACK_WAYPOINTS = frozenset({Waypoint.SAD, Waypoint.DESTROY})
@@ -31,6 +40,11 @@ ATTACK_WAYPOINTS = frozenset({Waypoint.SAD, Waypoint.DESTROY})
 # metres off (or getDir's 0, north, for the same point) says nothing. It is the rounding step, not a judgment, so
 # `assess` does not perturb it.
 ON_OBJECTIVE_DISTANCE = 50
+# Rifles can't hurt these, so a group facing them in the open can only hide or leave.
+OPEN_GROUND_THREATS = frozenset({EnemyKind.TANK, EnemyKind.AIRCRAFT})
+# Two compass points this far apart or less may be the same bearing: the text rounds each to 45 degrees. Geometry
+# of the text, not a judgment, so `assess` does not perturb it.
+SAME_BEARING = 45
 
 
 @dataclass(frozen=True)
@@ -55,6 +69,11 @@ class Doctrine:
     corridor_half_width: float = 150.0
     # Enemies this far past the objective still hold it; d2 (300 m past) does not block.
     objective_slack: float = 100.0
+    # "Cover is close by": a group on foot under fire covers 150 m in well under a minute; hand case cv10 (forest
+    # 200 m off, aircraft 300 m off) is too far, cv1 (100 m) is not.
+    cover_reach: float = 150.0
+    # An enemy this close to the cover, or nearer the group on its bearing, holds it or stands in the way: cv3.
+    cover_enemy_slack: float = 50.0
     # Strength of one enemy in soldiers. Armor weighs heavily: rifles barely hurt it. An unknown contact counts as
     # a soldier, the commonest kind.
     soldier_weight: float = 1.0
@@ -100,25 +119,41 @@ class Reason(enum.Enum):
     STATIC_AHEAD = "static weapon close ahead"
     BLOCKED = "enemy force close ahead"
     CLEAR = "enemies far away or clearly weaker"
-    NO_OPTION = "comparable enemies close by but not in the way"
+    TAKE_COVER = "enemies it cannot fight in the open, cover close by"
+    NO_OPTION = "no offered option applies"
 
 
-_LABELS = {
-    Reason.BROKEN: Label.RETREAT,
-    Reason.OUTGUNNED: Label.RETREAT,
-    Reason.STATIC_AHEAD: Label.FLANK,
-    Reason.BLOCKED: Label.FLANK,
-    Reason.CLEAR: Label.CONTINUE,
-    Reason.NO_OPTION: None,
-}
+@dataclass(frozen=True)
+class Facts:
+    """What the option descriptions talk about, measured under one doctrine. Rules read only these, so a new rule
+    (or a later yes/no question's rule) reuses the measurements."""
+
+    broken: bool
+    outgunned: bool
+    static_ahead: bool
+    blocked: bool
+    clearly_weaker: bool
+    open_ground_threat: bool
+    cover_close: bool
+
+
+@dataclass(frozen=True)
+class Rule:
+    """When one option's description applies. `rank` breaks ties when several apply: the more specific description
+    wins (cover over retreat: both fit a strong enemy, only cover needs cover). `shipped` False marks a rule for an
+    option DECISION_OPTIONS does not have yet."""
+
+    rank: int
+    applies: Callable[[Facts], Reason | None]
+    shipped: bool = True
 
 
 @dataclass(frozen=True)
 class Verdict:
-    """`label` is None when no option's condition holds; `margin` is the smallest relative threshold change that
-    changes the answer: 0 without a label, MARGIN_MAX when no step does."""
+    """`label` is None when no offered option's condition holds; `margin` is the smallest relative threshold change
+    that changes the answer: 0 without a label, MARGIN_MAX when no step does."""
 
-    label: Label | None
+    label: str | None
     reason: Reason
     margin: float
 
@@ -149,38 +184,103 @@ def is_ahead(c: Contact, task: Task, d: Doctrine) -> bool:
     )
 
 
-def decide(s: Scenario, d: Doctrine = DOCTRINE) -> Reason:
+def cover_usable(cover: Cover, contacts: Iterable[Contact], d: Doctrine) -> bool:
+    """Close by, and no enemy on the ground at it or between it and the group. Aircraft are everywhere at once:
+    cover is what hides from them, so they never make it unusable."""
+    return cover.distance <= d.cover_reach and not any(
+        c.kind is not EnemyKind.AIRCRAFT
+        and _angle(c.direction.degrees, cover.direction.degrees) <= SAME_BEARING
+        and c.distance <= cover.distance + d.cover_enemy_slack
+        for c in contacts
+    )
+
+
+def measure(s: Scenario, d: Doctrine = DOCTRINE) -> Facts:
     g = s.group
     power = g.fit + d.injured_weight * g.injured
-    if power < d.broken_fraction * g.size:
-        return Reason.BROKEN
-    threat = sum(
-        c.count * d.weight(c.kind) for c in s.contacts if c.distance <= d.reach(c.kind)
+    in_reach = [c for c in s.contacts if c.distance <= d.reach(c.kind)]
+    threat = sum(c.count * d.weight(c.kind) for c in in_reach)
+    ahead = [c for c in s.contacts if is_ahead(c, s.task, d)] if s.task else []
+    # Aircraft pass over rather than hold ground, so they threaten but never block.
+    blocking = sum(
+        c.count * d.weight(c.kind) for c in ahead if c.kind is not EnemyKind.AIRCRAFT
     )
-    if threat >= d.retreat_ratio * power:
-        return Reason.OUTGUNNED
-    if s.task is not None:
-        ahead = [c for c in s.contacts if is_ahead(c, s.task, d)]
-        if any(c.kind is EnemyKind.STATIC_WEAPON for c in ahead):
-            return Reason.STATIC_AHEAD
-        # Aircraft pass over rather than hold ground, so they threaten but never block.
-        blocking = sum(
-            c.count * d.weight(c.kind)
-            for c in ahead
-            if c.kind is not EnemyKind.AIRCRAFT
-        )
-        ratio = (
-            d.attack_block_ratio
-            # A group on its waypoint is there to hold or clear it, so like an attack only a comparable force
-            # blocks it.
-            if s.task.waypoint in ATTACK_WAYPOINTS or on_objective(s.task)
-            else d.travel_block_ratio
-        )
-        if blocking > 0 and blocking >= ratio * power:
-            return Reason.BLOCKED
-    if threat > d.clearly_weaker_ratio * power:
-        return Reason.NO_OPTION
-    return Reason.CLEAR
+    ratio = (
+        d.attack_block_ratio
+        # A group on its waypoint is there to hold or clear it, so like an attack only a comparable force blocks it.
+        if s.task is not None
+        and (s.task.waypoint in ATTACK_WAYPOINTS or on_objective(s.task))
+        else d.travel_block_ratio
+    )
+    return Facts(
+        broken=power < d.broken_fraction * g.size,
+        outgunned=threat >= d.retreat_ratio * power,
+        static_ahead=any(c.kind is EnemyKind.STATIC_WEAPON for c in ahead),
+        blocked=blocking > 0 and blocking >= ratio * power,
+        clearly_weaker=threat <= d.clearly_weaker_ratio * power,
+        open_ground_threat=any(c.kind in OPEN_GROUND_THREATS for c in in_reach),
+        cover_close=any(cover_usable(c, s.contacts, d) for c in s.cover),
+    )
+
+
+def _continue(f: Facts) -> Reason | None:
+    return Reason.CLEAR if not f.broken and f.clearly_weaker else None
+
+
+def _flank(f: Facts) -> Reason | None:
+    # "Comparable": a much stronger force is no longer something to go round.
+    if f.broken or f.outgunned:
+        return None
+    if f.static_ahead:
+        return Reason.STATIC_AHEAD
+    return Reason.BLOCKED if f.blocked else None
+
+
+def _retreat(f: Facts) -> Reason | None:
+    if f.broken:
+        return Reason.BROKEN
+    return Reason.OUTGUNNED if f.outgunned else None
+
+
+def _cover(f: Facts) -> Reason | None:
+    # A broken group or one out of ammunition can't hold a building either: that stays retreat.
+    if f.broken or not f.cover_close:
+        return None
+    return Reason.TAKE_COVER if f.outgunned or f.open_ground_threat else None
+
+
+# The choice question's rules, by option name; tests check they match DECISION_OPTIONS.
+RULES: Mapping[str, Rule] = MappingProxyType(
+    {
+        "continue": Rule(1, _continue),
+        "flank": Rule(2, _flank),
+        "retreat": Rule(3, _retreat),
+        "cover": Rule(4, _cover),
+    }
+)
+
+
+def applicable(s: Scenario, d: Doctrine = DOCTRINE) -> dict[str, Reason]:
+    """Every option whose rule holds, with why."""
+    f = measure(s, d)
+    return {
+        name: reason
+        for name, rule in RULES.items()
+        if (reason := rule.applies(f)) is not None
+    }
+
+
+def best(found: Mapping[str, Reason], options: OptionSet) -> tuple[str, Reason] | None:
+    offered = [name for name in options.names if name in found]
+    if not offered:
+        return None
+    name = max(offered, key=lambda n: RULES[n].rank)
+    return name, found[name]
+
+
+def decide(s: Scenario, options: OptionSet = SHIPPED, d: Doctrine = DOCTRINE) -> Reason:
+    found = best(applicable(s, d), options)
+    return Reason.NO_OPTION if found is None else found[1]
 
 
 # Cached because the generator assesses tens of thousands of situations against the same few doctrines.
@@ -193,14 +293,40 @@ def _perturbed(d: Doctrine, step: float) -> tuple[Doctrine, ...]:
     )
 
 
-def assess(
-    s: Scenario, d: Doctrine = DOCTRINE, steps: tuple[float, ...] = MARGIN_STEPS
-) -> Verdict:
-    reason = decide(s, d)
-    label = _LABELS[reason]
-    if label is None:
-        return Verdict(None, reason, 0.0)
+def assess_all(
+    s: Scenario,
+    option_sets: Iterable[OptionSet],
+    d: Doctrine = DOCTRINE,
+    steps: tuple[float, ...] = MARGIN_STEPS,
+) -> dict[OptionSet, Verdict]:
+    """The verdict for each set of offered options; each perturbed doctrine is measured once for all of them."""
+    sets = tuple(option_sets)
+    base = applicable(s, d)
+    labels = {o: best(base, o) for o in sets}
+    margins = {o: 0.0 for o in sets if labels[o] is None}
     for step in steps:
-        if any(_LABELS[decide(s, p)] is not label for p in _perturbed(d, step)):
-            return Verdict(label, reason, step)
-    return Verdict(label, reason, MARGIN_MAX)
+        open_sets = [o for o in sets if o not in margins]
+        if not open_sets:
+            break
+        found = [applicable(s, p) for p in _perturbed(d, step)]
+        for o in open_sets:
+            label = labels[o][0]
+            if any((best(f, o) or (None,))[0] != label for f in found):
+                margins[o] = step
+    return {
+        o: (
+            Verdict(None, Reason.NO_OPTION, 0.0)
+            if labels[o] is None
+            else Verdict(labels[o][0], labels[o][1], margins.get(o, MARGIN_MAX))
+        )
+        for o in sets
+    }
+
+
+def assess(
+    s: Scenario,
+    options: OptionSet = SHIPPED,
+    d: Doctrine = DOCTRINE,
+    steps: tuple[float, ...] = MARGIN_STEPS,
+) -> Verdict:
+    return assess_all(s, (options,), d, steps)[options]

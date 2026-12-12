@@ -1,7 +1,8 @@
 #include "script_component.hpp"
 
 /*
- * Applies a decision from the model by inserting, keeping or deleting a temporary maneuver waypoint.
+ * Applies a decision from the model by inserting, keeping or deleting a temporary maneuver waypoint: away from the
+ * enemies (retreat), round their side (flank) or to cover found by fnc_findCover (cover).
  * Arguments: 0: group id <NUMBER>, 1: choice, one of DECISION_OPTIONS <STRING>,
  *   2: [option, probability] pairs in DECISION_OPTIONS order <ARRAY>, 3: confidence <NUMBER>
  */
@@ -43,6 +44,8 @@ private _target = [];
 private _behaviour = "";
 private _combatMode = "";
 private _speed = "";
+// Only cover holds the group at its waypoint; maneuvers complete on arrival.
+private _timeout = [0, 0, 0];
 switch (_choice) do {
     case "retreat": {
         _target = _leader getPos [RETREAT_DISTANCE, _enemyBearing + 180];
@@ -57,6 +60,23 @@ switch (_choice) do {
         _behaviour = "COMBAT";
         _speed = "NORMAL";
     };
+    case "cover": {
+        private _fnc_offEnemy = { abs ((((_leader getDir _this) - _enemyBearing) + 540) % 360 - 180) > COVER_ENEMY_ANGLE };
+        private _nearestEnemy = selectMin (_enemies apply { _leader distance2D _x });
+        private _covers = ((_group call FUNCMAIN(findCover)) apply { _x select 1 }) apply { [_leader distance2D _x, _x] };
+        _covers sort true;
+        // Nearest cover away from the enemies; failing that, the nearest one short of every enemy, so the group
+        // never has to pass them to reach it.
+        private _pick = _covers findIf { (_x select 1) call _fnc_offEnemy };
+        if (_pick < 0) then { _pick = _covers findIf { (_x select 0) < _nearestEnemy } };
+        if (_pick < 0) exitWith {
+            INFO_1("group %1: no cover short of or away from the enemies, cover skipped",_group);
+        };
+        _target = _covers select _pick select 1;
+        _behaviour = "COMBAT";
+        _speed = "FULL";
+        _timeout = COVER_HOLD_TIME;
+    };
     default { ERROR_1("unknown decision '%1'",_choice); };
 };
 
@@ -68,5 +88,6 @@ private _wp = _group addWaypoint [_target, 0, _index, MANEUVER_WP_NAME];
 _wp setWaypointType "MOVE";
 _wp setWaypointBehaviour _behaviour;
 _wp setWaypointSpeed _speed;
+_wp setWaypointTimeout _timeout;
 _group setCurrentWaypoint _wp;
 _group setVariable [QGVAR(maneuver), _choice];

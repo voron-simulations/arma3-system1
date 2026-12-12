@@ -5,8 +5,8 @@ Arma 3 addon that lets an AI group ask a local decision model what to do next an
 ## Problem
 
 Scripted AI groups keep following their waypoints however a fight goes. System1 describes a group's situation in
-a line of text, asks a System One compatible model service, such as Laya, whether to `continue`, `retreat` or
-`flank`, and gives the group a waypoint for the answer.
+a line of text, asks a System One compatible model service, such as Laya, whether to `continue`, `retreat`,
+`flank` or take `cover`, and gives the group a waypoint for the answer.
 
 ## Quickstart
 
@@ -26,9 +26,9 @@ Windows or Linux server (`system1_x64.dll` / `system1_x64.so`), with CBA_A3 load
    ```
 
    It runs until the whole group is dead, skipping ticks with no known enemies or a request still in flight.
-4. Watch the server RPT: each decision is logged with its probabilities and confidence, and `retreat` / `flank`
-   add a `system1_maneuver` waypoint ahead of the group's own, kept while the same answer repeats and removed by
-   `continue`.
+4. Watch the server RPT: each decision is logged with its probabilities and confidence, and `retreat`, `flank`
+   and `cover` add a `system1_maneuver` waypoint ahead of the group's own, kept while the same answer repeats and
+   removed by `continue`. A group in cover waits there about a minute before resuming its task.
 
 ## Documentation
 

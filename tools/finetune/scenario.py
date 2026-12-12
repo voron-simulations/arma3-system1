@@ -8,14 +8,6 @@ from dataclasses import dataclass
 import sqf_mirror
 
 
-class Label(enum.Enum):
-    """The options of DECISION_OPTIONS; tests check the names stay in line with script_component.hpp."""
-
-    CONTINUE = "continue"
-    RETREAT = "retreat"
-    FLANK = "flank"
-
-
 class Compass(enum.Enum):
     NORTH = "north"
     NORTHEAST = "northeast"
@@ -44,6 +36,13 @@ class EnemyKind(enum.Enum):
     STATIC_WEAPON = "static weapon"
     VEHICLE = "vehicle"
     OTHER = "other contact"
+
+
+class CoverKind(enum.Enum):
+    """fnc_findCover's kinds, in the order it lists them."""
+
+    BUILDING = "building"
+    FOREST = "forest"
 
 
 class Waypoint(enum.Enum):
@@ -126,17 +125,38 @@ class Contact:
         return (self.distance, self.kind, self.direction)
 
 
+@dataclass(frozen=True)
+class Cover:
+    """The nearest cover of one kind, as fnc_findCover finds it."""
+
+    kind: CoverKind
+    distance: int
+    direction: Compass
+
+    def __post_init__(self) -> None:
+        _check_distance(self.distance)
+        if self.distance > sqf_mirror.COVER_RADIUS:
+            raise ValueError(
+                f"fnc_findCover looks no farther than {sqf_mirror.COVER_RADIUS} m, got {self.distance}"
+            )
+
+
+_COVER_ORDER = {k: i for i, k in enumerate(CoverKind)}
+
+
 def _sqf_order(c: Contact) -> tuple:
     return sqf_mirror.contact_key(c.distance, c.kind.value, c.direction.value)
 
 
 @dataclass(frozen=True)
 class Scenario:
-    """`contacts` is stored in fnc_collectContext's order, so equal situations compare and hash equal."""
+    """`contacts` is stored in fnc_collectContext's order and `cover` in fnc_findCover's, so equal situations
+    compare and hash equal."""
 
     task: Task | None
     group: Group
     contacts: tuple[Contact, ...] = ()
+    cover: tuple[Cover, ...] = ()
 
     def __post_init__(self) -> None:
         buckets = [c.bucket for c in self.contacts]
@@ -145,8 +165,14 @@ class Scenario:
             raise ValueError(
                 "contacts of one kind at one distance and direction must be one bucket"
             )
+        # fnc_findCover reports only the nearest cover of each kind.
+        if len({c.kind for c in self.cover}) != len(self.cover):
+            raise ValueError("at most one cover of each kind")
         object.__setattr__(
             self, "contacts", tuple(sorted(self.contacts, key=_sqf_order))
+        )
+        object.__setattr__(
+            self, "cover", tuple(sorted(self.cover, key=lambda c: _COVER_ORDER[c.kind]))
         )
 
     def render(self) -> str:
@@ -166,7 +192,8 @@ class Scenario:
             (c.count, c.kind.value, c.distance, c.direction.value)
             for c in self.contacts
         ]
-        return sqf_mirror.state_text(task, group, contacts)
+        cover = [(c.kind.value, c.distance, c.direction.value) for c in self.cover]
+        return sqf_mirror.state_text(task, group, contacts, cover)
 
     def to_json(self) -> dict:
         return {
@@ -189,6 +216,7 @@ class Scenario:
                 [c.count, c.kind.value, c.distance, c.direction.value]
                 for c in self.contacts
             ],
+            "cover": [[c.kind.value, c.distance, c.direction.value] for c in self.cover],
         }
 
     @staticmethod
@@ -203,7 +231,8 @@ class Scenario:
             Contact(n, EnemyKind(k), dist, Compass(b))
             for n, k, dist, b in d["contacts"]
         )
-        return Scenario(task, Group(*d["group"]), contacts)
+        cover = tuple(Cover(CoverKind(k), dist, Compass(b)) for k, dist, b in d["cover"])
+        return Scenario(task, Group(*d["group"]), contacts, cover)
 
 
 # tools/ablation.py's shorthand for the kinds its scenarios use.

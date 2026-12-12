@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from finetune.scenario import Label
-
 
 @dataclass(frozen=True)
 class Answer:
@@ -14,22 +12,22 @@ class Answer:
     id: str
     note: str
     state: str
-    expected: Label
-    choice: Label
+    expected: str
+    choice: str
     probabilities: dict[str, float]
     confidence: float
-    reversed_choice: Label
+    reversed_choice: str
 
     def to_json(self) -> dict:
         return {
             "id": self.id,
             "note": self.note,
             "state": self.state,
-            "expected": self.expected.value,
-            "choice": self.choice.value,
+            "expected": self.expected,
+            "choice": self.choice,
             "probabilities": self.probabilities,
             "confidence": self.confidence,
-            "reversed_choice": self.reversed_choice.value,
+            "reversed_choice": self.reversed_choice,
         }
 
 
@@ -37,43 +35,44 @@ def _ratio(n: float, d: int) -> float:
     return n / d if d else 0.0
 
 
-def score(answers: list[Answer], pairs: list[tuple[str, str, str]]) -> dict:
-    """Metrics for one set; `pairs` are (id, id, fact) minimal pairs whose ids are among the answers."""
+def score(
+    answers: list[Answer], pairs: list[tuple[str, str, str]], options: tuple[str, ...]
+) -> dict:
+    """Metrics for one set asked with `options`; `pairs` are (id, id, fact) minimal pairs whose ids are among the
+    answers."""
     by_id = {a.id: a for a in answers}
     n = len(answers)
     per_class = {}
-    for label in Label:
-        of = [a for a in answers if a.expected is label]
-        right = sum(a.choice is label for a in of)
-        per_class[label.value] = {
+    for label in options:
+        of = [a for a in answers if a.expected == label]
+        right = sum(a.choice == label for a in of)
+        per_class[label] = {
             "n": len(of),
             "correct": right,
             "accuracy": _ratio(right, len(of)),
         }
     confusion = {
-        e.value: {
-            c.value: sum(a.expected is e and a.choice is c for a in answers)
-            for c in Label
-        }
-        for e in Label
+        e: {c: sum(a.expected == e and a.choice == c for a in answers) for c in options}
+        for e in options
     }
     pair_rows = [
         {
             "a": a,
             "b": b,
             "fact": fact,
-            "expected": [by_id[a].expected.value, by_id[b].expected.value],
-            "chosen": [by_id[a].choice.value, by_id[b].choice.value],
+            "expected": [by_id[a].expected, by_id[b].expected],
+            "chosen": [by_id[a].choice, by_id[b].choice],
         }
         for a, b, fact in pairs
     ]
-    correct = sum(a.choice is a.expected for a in answers)
+    correct = sum(a.choice == a.expected for a in answers)
     return {
+        "options": list(options),
         "n": n,
         "correct": correct,
         "accuracy": _ratio(correct, n),
         "always_continue": _ratio(
-            sum(a.expected is Label.CONTINUE for a in answers), n
+            sum(a.expected == "continue" for a in answers), n
         ),
         "per_class": per_class,
         "confusion": confusion,
@@ -84,10 +83,10 @@ def score(answers: list[Answer], pairs: list[tuple[str, str, str]]) -> dict:
             "rows": pair_rows,
         },
         "reversed_agreement": _ratio(
-            sum(a.choice is a.reversed_choice for a in answers), n
+            sum(a.choice == a.reversed_choice for a in answers), n
         ),
         "mean_confidence": _ratio(sum(a.confidence for a in answers), n),
-        "misses": [a.to_json() for a in answers if a.choice is not a.expected],
+        "misses": [a.to_json() for a in answers if a.choice != a.expected],
     }
 
 
@@ -96,9 +95,11 @@ def _pct(x: float) -> str:
 
 
 def set_markdown(title: str, m: dict, max_misses: int = 50) -> list[str]:
-    labels = [label.value for label in Label]
+    labels = m["options"]
     out = [
         f"## {title}",
+        "",
+        "Options offered: " + ", ".join(f"`{o}`" for o in labels),
         "",
         f"- Accuracy: {m['correct']}/{m['n']} ({_pct(m['accuracy'])}); always `continue`: {_pct(m['always_continue'])}",
         "- Per class: "
@@ -141,8 +142,17 @@ def set_markdown(title: str, m: dict, max_misses: int = 50) -> list[str]:
     return out + [""]
 
 
-def report_markdown(name: str, checkpoint: str, sets: dict[str, dict]) -> str:
+def report_markdown(
+    name: str, checkpoint: str, sets: dict[str, dict], hold_out: tuple[str, ...] = ()
+) -> str:
     out = [f"# Evaluation: {name}", "", f"Checkpoint `{checkpoint}`.", ""]
+    if hold_out:
+        out += [
+            "Never offered in training: "
+            + ", ".join(f"`{o}`" for o in hold_out)
+            + ". Its rows measure how well the model reads an untrained option's description.",
+            "",
+        ]
     for title, m in sets.items():
         out += set_markdown(title, m)
     return "\n".join(out)
@@ -157,12 +167,21 @@ def compare_markdown(reports: dict[str, dict]) -> str:
         if all(s in r["sets"] for r in reports.values())
     ]
     out = ["# Comparison: " + " vs ".join(names), ""]
+    held = [
+        f"{n} never offered {', '.join(f'`{o}`' for o in r['hold_out'])} in training"
+        for n, r in reports.items()
+        if r.get("hold_out")
+    ]
+    if held:
+        out += ["Held out: " + "; ".join(held) + ".", ""]
     header = [
         "| metric | " + " | ".join(names) + " |",
         "| --- |" + " --- |" * len(names),
     ]
     for s in sets:
         ms = [reports[n]["sets"][s] for n in names]
+        # Options in the first report's order, then those only another report has.
+        classes = list(dict.fromkeys(c for m in ms for c in m["per_class"]))
         rows = [
             (
                 "accuracy",
@@ -173,11 +192,15 @@ def compare_markdown(reports: dict[str, dict]) -> str:
                 (
                     c,
                     [
-                        f"{m['per_class'][c]['correct']}/{m['per_class'][c]['n']}"
+                        (
+                            f"{m['per_class'][c]['correct']}/{m['per_class'][c]['n']}"
+                            if c in m["per_class"]
+                            else "-"
+                        )
                         for m in ms
                     ],
                 )
-                for c in (label.value for label in Label)
+                for c in classes
             ),
             (
                 "pairs both right",

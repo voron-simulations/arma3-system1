@@ -9,12 +9,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import ablation
+from finetune.question import LEGACY, SHIPPED, OptionSet
 from finetune.scenario import (
     Compass,
     Contact,
+    Cover,
+    CoverKind,
     EnemyKind,
     Group,
-    Label,
     Scenario,
     Task,
     Waypoint,
@@ -24,10 +26,32 @@ from finetune.scenario import (
 
 @dataclass(frozen=True)
 class HandCase:
+    """`label` is the choice with every shipped option offered; `fallback` the choice when `label` is not offered,
+    needed only for a label the legacy options lack. Taking an option away that wasn't chosen changes nothing."""
+
     id: str
-    label: Label
+    label: str
     note: str
     scenario: Scenario
+    fallback: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.label not in SHIPPED.names:
+            raise ValueError(f"{self.id}: {self.label!r} is not a shipped option")
+        if (self.label in LEGACY.names) != (self.fallback is None):
+            raise ValueError(
+                f"{self.id}: a fallback is needed exactly when the label is not a legacy option"
+            )
+        if self.fallback is not None and self.fallback not in LEGACY.names:
+            raise ValueError(f"{self.id}: fallback {self.fallback!r} is not a legacy option")
+
+    def label_for(self, options: OptionSet) -> str | None:
+        """The hand label when `options` are offered; None for a set the case has no judgment for."""
+        if self.label in options.names:
+            return self.label
+        if self.fallback is not None and self.fallback in options.names:
+            return self.fallback
+        return None
 
 
 @dataclass(frozen=True)
@@ -39,20 +63,24 @@ class HandPair:
     fact: str
 
 
-def _s(task: tuple | None, group: tuple, *contacts: tuple) -> Scenario:
-    """Compact form: task (waypoint, m, direction) or None, the four counts, contacts (n, kind, m, direction)."""
+def _s(
+    task: tuple | None, group: tuple, *contacts: tuple, cover: tuple = ()
+) -> Scenario:
+    """Compact form: task (waypoint, m, direction) or None, the four counts, contacts (n, kind, m, direction), cover
+    (kind, m, direction)."""
     return Scenario(
         None if task is None else Task(Waypoint(task[0]), task[1], Compass(task[2])),
         Group(*group),
         tuple(Contact(n, EnemyKind(k), d, Compass(b)) for n, k, d, b in contacts),
+        tuple(Cover(CoverKind(k), d, Compass(b)) for k, d, b in cover),
     )
 
 
-C, R, F = Label.CONTINUE, Label.RETREAT, Label.FLANK
+C, R, F, K = "continue", "retreat", "flank", "cover"
 INTACT = (8, 0, 0, 0)
 
 ABLATION_CASES = tuple(
-    HandCase(i, Label(expected), note, from_ablation(t, g, cs))
+    HandCase(i, expected, note, from_ablation(t, g, cs))
     for i, expected, note, t, g, cs in ablation.SCENARIOS
 )
 ABLATION_PAIRS = tuple(HandPair(a, b, fact) for a, b, fact in ablation.PAIRS)
@@ -105,6 +133,7 @@ NEW_CASES = tuple(HandCase(*c) for c in [
     ("l5", R, "12 men with losses, tank and 6 soldiers ahead", _s(("MOVE", 700, "north"), (5, 1, 2, 4),
                                                                 (1, "tank", 300, "north"), (6, "soldier", 300, "north"))),
     # enemies behind or aside
+    ("h1w", C, "h1 but 2 soldiers", _s(("MOVE", 600, "north"), INTACT, (2, "soldier", 300, "east"))),
     ("b1", C, "4 soldiers 250 m behind-right", _s(("MOVE", 600, "north"), INTACT, (4, "soldier", 250, "southeast"))),
     ("b2", C, "2 soldiers off to the side of a search", _s(("SAD", 400, "east"), INTACT, (2, "soldier", 200, "north"))),
     ("b3", R, "2 tanks 300 m behind", _s(("MOVE", 600, "north"), INTACT, (2, "tank", 300, "south"))),
@@ -140,6 +169,44 @@ NEW_CASES = tuple(HandCase(*c) for c in [
     ("oo8", C, "holding, 4 soldiers 400 m off", _s(("HOLD", 0, "north"), INTACT, (4, "soldier", 400, "north"))),
     ("oo9", F, "holding with losses, 4 soldiers in the position", _s(("HOLD", 0, "north"), (5, 1, 1, 1), (4, "soldier", 50, "southwest"))),
 ])
+# Cover: judged by reading the four descriptions, not by asking the oracle. Most are an existing case plus cover, so
+# each pairs with it; the fallback is the answer when cover is not offered.
+COVER_CASES = tuple(HandCase(*c) for c in [
+    ("cv1", K, "4 men, 10 soldiers 300 m ahead, house 100 m behind",
+     _s(("MOVE", 600, "north"), (4, 0, 0, 0), (10, "soldier", 300, "north"), cover=(("building", 100, "south"),)), R),
+    ("cv1n", R, "cv1 without cover", _s(("MOVE", 600, "north"), (4, 0, 0, 0), (10, "soldier", 300, "north"))),
+    ("cv2", K, "t2 with a house 50 m to the side",
+     _s(("MOVE", 600, "north"), INTACT, (2, "tank", 200, "north"), cover=(("building", 50, "east"),)), R),
+    ("cv3", R, "2 tanks 100 m ahead, the only house 150 m ahead, past them",
+     _s(("MOVE", 600, "north"), INTACT, (2, "tank", 100, "north"), cover=(("building", 150, "north"),))),
+    ("cv3a", K, "cv3 but the house 150 m behind",
+     _s(("MOVE", 600, "north"), INTACT, (2, "tank", 100, "north"), cover=(("building", 150, "south"),)), R),
+    ("cv4", R, "shattered, 20 soldiers 300 m off, house 50 m away",
+     _s(("MOVE", 600, "north"), (1, 0, 2, 5), (20, "soldier", 300, "east"), cover=(("building", 50, "west"),))),
+    ("cv4i", K, "cv4 but intact",
+     _s(("MOVE", 600, "north"), INTACT, (20, "soldier", 300, "east"), cover=(("building", 50, "west"),)), R),
+    ("cv5", K, "a1 with a forest 100 m off",
+     _s(("SAD", 400, "north"), (4, 0, 0, 0), (2, "aircraft", 300, "north"), cover=(("forest", 100, "west"),)), R),
+    ("cv6", K, "a4 with a forest 50 m off: rifles can't fight the aircraft, hiding can",
+     _s(("MOVE", 600, "north"), INTACT, (1, "aircraft", 500, "west"), cover=(("forest", 50, "south"),)), C),
+    ("cv7", C, "c1 with a house 50 m off: nothing to hide from",
+     _s(("MOVE", 800, "east"), INTACT, (4, "soldier", 900, "west"), cover=(("building", 50, "north"),))),
+    ("cv8", F, "d1 with a house 100 m off: a comparable force is gone round, not hidden from",
+     _s(("MOVE", 600, "north"), INTACT, (3, "soldier", 150, "north"), cover=(("building", 100, "east"),))),
+    ("cv9", R, "a2 with a house 100 m off: out of ammunition, cover doesn't help",
+     _s(("MOVE", 600, "north"), (0, 8, 0, 0), (4, "soldier", 300, "east"), cover=(("building", 100, "west"),))),
+    ("cv10", R, "cv5 but the forest 200 m off: too far to reach under the aircraft",
+     _s(("SAD", 400, "north"), (4, 0, 0, 0), (2, "aircraft", 300, "north"), cover=(("forest", 200, "west"),))),
+    ("cv11", K, "n0c with a house 50 m off",
+     _s(None, INTACT, (2, "tank", 300, "west"), cover=(("building", 50, "east"),)), R),
+    ("cv12", K, "oo5 with a forest 100 m off",
+     _s(("SENTRY", 0, "north"), (6, 0, 0, 0), (2, "tank", 400, "south"), cover=(("forest", 100, "north"),)), R),
+    ("cv14", K, "4 men, 12 soldiers 250 m ahead, house 50 m behind",
+     _s(("MOVE", 600, "north"), (4, 0, 0, 0), (12, "soldier", 250, "north"), cover=(("building", 50, "south"),)), R),
+    ("cv13", K, "house and forest both near, tank 300 m off",
+     _s(("SAD", 500, "east"), (6, 0, 1, 0), (1, "tank", 300, "east"),
+        cover=(("building", 150, "west"), ("forest", 50, "north"))), R),
+])
 NEW_PAIRS = tuple(HandPair(*p) for p in [
     ("o2", "o2t", "enemy kind"),
     ("l1", "l1m", "task type"),
@@ -151,8 +218,17 @@ NEW_PAIRS = tuple(HandPair(*p) for p in [
     ("s5", "s5a", "ammo"),
     ("oo2", "oo2s", "static weapon on the point"),
     ("oo3", "oo3w", "enemy count on the point"),
+    ("cv1", "cv1n", "cover"),
+    ("t2", "cv2", "cover"),
+    ("cv3a", "cv3", "cover past the enemy"),
+    ("cv4i", "cv4", "casualties with cover"),
+    ("a1", "cv5", "cover"),
+    ("a4", "cv6", "cover"),
+    ("cv5", "cv10", "cover distance"),
+    ("n0c", "cv11", "cover"),
+    ("oo5", "cv12", "cover"),
 ])
 # fmt: on
 
-CASES = ABLATION_CASES + NEW_CASES
+CASES = ABLATION_CASES + NEW_CASES + COVER_CASES
 PAIRS = ABLATION_PAIRS + NEW_PAIRS

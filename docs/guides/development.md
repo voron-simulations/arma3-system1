@@ -23,12 +23,18 @@ results; they don't run in CI. They cover the [context format](../reference/cont
 sets the maneuver waypoint, and a decision round trip through the extension, so they need the Windows library at
 the repo root and Laya running, as below.
 
+`addons/decision/tests/actions.sqf` stages one situation per option and checks the model's choice and the waypoint
+it leads to. Offered every option, the stock Laya checkpoint answers `cover` to almost anything, so serve a
+fine-tuned one for it: `tools/finetune/run.sh serve <checkpoint>`
+([fine-tuning](fine-tuning.md#serve-a-fine-tuned-checkpoint)). The other test files pass with either.
+
 ```sh
 cargo build --release && cp target/release/system1.dll system1_x64.dll
 hemtt test
 ```
 
-`reveal` has no effect beyond about 500 m on the test world (VR): keep staged contacts closer.
+`reveal` has no effect beyond about 500 m on the test world (VR): keep staged contacts closer. VR has no buildings
+or forest of its own: tests create a house for cover, and nothing tests forest cover there.
 
 ## Laya tests
 
@@ -38,7 +44,7 @@ without it, and they don't run in CI.
 | File | Checks |
 | --- | --- |
 | `tests/laya.rs` | The extension and the service work together: callbacks, ordering, errors |
-| `tests/model.rs` | The model's choice for staged situations, asked the question SQF asks |
+| `tests/model.rs` | The model's choice for staged situations, asked the question SQF asks; needs a fine-tuned checkpoint, as `actions.sqf` |
 
 The SQF round trip test needs Laya too. Start an ephemeral Laya container; it runs on CPU, or add `--gpus all`
 where the NVIDIA container runtime is installed. The model loads before the port opens.

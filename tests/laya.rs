@@ -26,7 +26,7 @@ fn assert_distribution(d: &Decision) {
 fn sqf_question_yields_a_decision_over_its_options() {
     let d = parse_decision(Call::default().callback(WAIT));
     assert_eq!(d.id, 1);
-    assert_eq!(names(&d), ["continue", "retreat", "flank"]);
+    assert_eq!(names(&d), ["continue", "retreat", "flank", "cover"]);
     assert_distribution(&d);
 }
 
@@ -37,7 +37,7 @@ fn any_question_sqf_defines_is_passed_through() {
     let options = r#"[["hold","stay in the current position"],["advance","move towards the objective"],["regroup","gather the scattered units"]]"#;
     let call = Call {
         id: 2,
-        state: "Task: move to a point 800 m to the east. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: none.",
+        state: "Task: move to a point 800 m to the east. Group of 8 men: 8 fit, 0 out of ammunition, 0 injured, 0 dead or incapacitated. Known enemies: none. Cover: none nearby.",
         instructions: "Choose what the group does next.",
         options,
         ..Call::default()

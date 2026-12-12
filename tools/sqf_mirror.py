@@ -1,7 +1,7 @@
 """What SQF sends the decision model, mirrored in Python: the state text and the question.
 
 The state text reimplements addons/decision/fnc_collectContext.sqf and must change with it
-(docs/reference/context-format.md). The question and the compass points are read from
+(docs/reference/context-format.md). The question, the compass points and the cover radius are read from
 addons/decision/script_component.hpp, so they never drift. Standard library only: tools/ablation.py imports this
 as a `uv run` script without dependencies.
 """
@@ -27,6 +27,11 @@ def sqf_question():
     return instructions, options
 
 
+def sqf_define(name):
+    """The text of an SQF define in script_component.hpp, e.g. `200` for COVER_RADIUS."""
+    return re.search(rf"#define {name} (.*)", _defines()).group(1).strip()
+
+
 def sqf_compass_points():
     """COMPASS_POINTS as SQF defines them, clockwise from north."""
     return tuple(
@@ -37,6 +42,10 @@ def sqf_compass_points():
 
 
 COMPASS_POINTS = sqf_compass_points()
+# fnc_findCover lists cover only this close, so farther cover never reaches the text.
+COVER_RADIUS = int(sqf_define("COVER_RADIUS"))
+# fnc_findCover's kinds, in the order it lists them.
+COVER_KINDS = ("building", "forest")
 
 # fnc_collectContext's enemy kinds, singular and plural, in the order its isKindOf checks run.
 KIND_NOUNS = {
@@ -85,12 +94,22 @@ def contacts_sentence(contacts):
     return "Known enemies: " + "; ".join(contact_phrase(*c) for c in ordered) + "."
 
 
-def state_text(task, group, contacts):
-    """The whole state: `task` is (waypoint type, distance, direction) or None, `group` the four status counts."""
+def cover_sentence(cover):
+    """The `Cover:` sentence from (kind, distance, direction) entries, at most one per kind, in any order."""
+    if not cover:
+        return "Cover: none nearby."
+    ordered = sorted(cover, key=lambda c: COVER_KINDS.index(c[0]))
+    return "Cover: " + "; ".join(f"{k} {d} m to the {b}" for k, d, b in ordered) + "."
+
+
+def state_text(task, group, contacts, cover):
+    """The whole state: `task` is (waypoint type, distance, direction) or None, `group` the four status counts,
+    `contacts` the enemy buckets and `cover` what fnc_findCover found."""
     return " ".join(
         [
             task_sentence(*task) if task else task_sentence(None),
             group_sentence(*group),
             contacts_sentence(contacts),
+            cover_sentence(cover),
         ]
     )

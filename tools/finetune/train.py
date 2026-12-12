@@ -1,6 +1,6 @@
 """Fine-tunes a Laya checkpoint on the generated train split: cross-entropy over the option logits, the SQF question
-asked with the options in a random order per example. The best epoch by validation accuracy is kept, and only if it
-beats the base checkpoint.
+asked with a varied set of options in a random order and wording per example (finetune.augment). The best epoch by
+validation accuracy is kept, and only if it beats the base checkpoint.
 """
 
 from __future__ import annotations
@@ -20,10 +20,10 @@ import torch
 import torch.nn.functional as F
 from laya.common import QTYPES, build_sequence, collate_items
 
-from finetune import checkpoint, question
+from finetune import augment, checkpoint, question
 from finetune.evaluate import BASE_CHECKPOINT, load_agent
 from finetune.generate import Example, read_jsonl
-from finetune.scenario import Label
+from finetune.question import Descriptions, OptionSet
 
 
 @dataclass(frozen=True)
@@ -44,12 +44,20 @@ class TrainConfig:
     seed: int = 0
     limit: int | None = None
     log_every: int = 20
+    full_set_share: float = augment.FULL_SET_SHARE
+    bare_share: float = augment.BARE_SHARE
+    hold_out: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.epochs < 1 or self.batch_size < 1:
             raise ValueError("epochs and batch_size must be positive")
         if not 0 <= self.warmup < 1:
             raise ValueError("warmup is a fraction of the steps, in [0, 1)")
+        self.augment  # validates the shares and the held-out options
+
+    @property
+    def augment(self) -> augment.Augment:
+        return augment.Augment(self.full_set_share, self.bare_share, self.hold_out)
 
 
 def seed_everything(seed: int) -> None:
@@ -59,17 +67,25 @@ def seed_everything(seed: int) -> None:
     torch.cuda.manual_seed_all(seed)
 
 
-def build_item(tok, cfg: dict, state: str, label: Label, order: list[int]) -> dict:
-    """One training item with the options laid out in `order`, its label pointing at the true option's marker."""
+def build_item(
+    tok,
+    cfg: dict,
+    state: str,
+    label: str,
+    options: OptionSet,
+    order: list[int] | tuple[int, ...],
+    descriptions: Descriptions = Descriptions.SHIPPED,
+) -> dict:
+    """One training item with `options` laid out in `order`, its label pointing at the true option's marker."""
     ids, markers = build_sequence(
         tok,
         state,
-        question.internal_question(),
+        question.internal_question(options, descriptions),
         cfg.get("max_len", 512),
         cfg.get("head_max_len", 192),
-        option_order=order,
+        option_order=list(order),
     )
-    if len(markers) != len(question.OPTION_NAMES):
+    if len(markers) != len(options.names):
         raise ValueError(
             "the question's options do not fit the checkpoint's head window"
         )
@@ -77,7 +93,8 @@ def build_item(tok, cfg: dict, state: str, label: Label, order: list[int]) -> di
         "ids": ids,
         "markers": markers,
         "qtype": QTYPES["choice"],
-        "label": question.marker_index(order, question.label_index(label)),
+        "label": question.marker_index(order, options.index(label)),
+        "name": label,
     }
 
 
@@ -140,15 +157,15 @@ def schedule(step: int, total: int, warmup_steps: int) -> float:
 @torch.no_grad()
 def validate(model, items: list[dict], batch_size: int, pad_id: int, device) -> dict:
     model.eval()
-    losses, right = [], {label: [0, 0] for label in question.OPTION_NAMES}
+    losses, right = [], {}
     for b in batches(items, batch_size, pad_id):
         loss, logits = forward_loss(model, b, device)
         losses.append(loss.item() * len(b["label"]))
         pred = logits.argmax(-1).cpu()
-        for p, y in zip(pred.tolist(), b["label"].tolist()):
-            name = question.OPTION_NAMES[y]
-            right[name][0] += p == y
-            right[name][1] += 1
+        for p, y, meta in zip(pred.tolist(), b["label"].tolist(), b["meta"]):
+            r = right.setdefault(meta["name"], [0, 0])
+            r[0] += p == y
+            r[1] += 1
     n = len(items)
     return {
         "val_loss": sum(losses) / n,
@@ -167,9 +184,15 @@ def train(cfg: TrainConfig) -> dict:
 
     train_set: list[Example] = read_jsonl(cfg.data / "train.jsonl")[: cfg.limit]
     val_set: list[Example] = read_jsonl(cfg.data / "val.jsonl")
-    service_order = list(range(len(question.OPTION_NAMES)))
+    aug = cfg.augment
+    # As the game asks: every option training offers, in service order, as worded in SQF. A held-out option stays
+    # out here too, or choosing the best epoch would train on it after all.
+    val_options = aug.full
+    service_order = list(range(len(val_options.names)))
     val_items = [
-        build_item(tok, mcfg, ex.state, ex.label, service_order) for ex in val_set
+        build_item(tok, mcfg, ex.state, label, val_options, service_order)
+        for ex in val_set
+        if (label := ex.label_for(val_options)) is not None
     ]
 
     optimizer = torch.optim.AdamW(
@@ -205,16 +228,16 @@ def train(cfg: TrainConfig) -> dict:
             model.train()
             order = list(range(len(train_set)))
             rng.shuffle(order)
-            # A fresh option order per example and epoch, so the model can't tie an answer to a position.
+            asked = [
+                (train_set[i], augment.ask(rng, dict(train_set[i].labels), aug))
+                for i in order
+            ]
             items = [
                 build_item(
-                    tok,
-                    mcfg,
-                    train_set[i].state,
-                    train_set[i].label,
-                    rng.sample(service_order, len(service_order)),
+                    tok, mcfg, ex.state, a.label, a.options, a.order, a.descriptions
                 )
-                for i in order
+                for ex, a in asked
+                if a is not None
             ]
             for b in batches(items, cfg.batch_size, pad_id):
                 loss, _ = forward_loss(model, b, device)
@@ -263,6 +286,10 @@ def train(cfg: TrainConfig) -> dict:
                             "batch_size": cfg.batch_size,
                             "lr_encoder": cfg.lr_encoder,
                             "lr_head": cfg.lr_head,
+                            "full_set_share": cfg.full_set_share,
+                            "bare_share": cfg.bare_share,
+                            "hold_out": list(cfg.hold_out),
+                            "val_options": list(val_options.names),
                             "val_accuracy": metrics["val_accuracy"],
                         },
                     },
@@ -281,14 +308,23 @@ def main(argv: list[str] | None = None) -> int:
         prog="finetune train", description=__doc__.splitlines()[0]
     )
     defaults = {
-        f.name: f.default for f in dataclasses.fields(TrainConfig) if f.name != "name"
+        f.name: f.default
+        for f in dataclasses.fields(TrainConfig)
+        if f.name not in ("name", "hold_out")
     }
     ap.add_argument("--name", required=True, help="output directory name under --out")
+    ap.add_argument(
+        "--hold-out",
+        action="append",
+        default=[],
+        metavar="OPTION",
+        help="never offer this option in training or validation; repeatable",
+    )
     for name, default in defaults.items():
         kind = int if name == "limit" else type(default)
         ap.add_argument(f"--{name.replace('_', '-')}", type=kind, default=default)
     args = ap.parse_args(argv)
-    result = train(TrainConfig(**vars(args)))
+    result = train(TrainConfig(**{**vars(args), "hold_out": tuple(args.hold_out)}))
     print(json.dumps(result, indent=1))
     if result["checkpoint"] is None:
         print(

@@ -15,7 +15,7 @@ from safetensors.torch import load_file  # noqa: E402
 from finetune import bench, checkpoint, evaluate, question, train  # noqa: E402
 from finetune.generate import Config, generate, read_jsonl, write_jsonl  # noqa: E402
 from finetune.handset import CASES  # noqa: E402
-from finetune.scenario import Label  # noqa: E402
+from finetune.question import LEGACY, SHIPPED, Descriptions  # noqa: E402
 
 BASE = Path("/opt/model")
 pytestmark = [
@@ -64,22 +64,38 @@ def agent():
 def test_base_loads_on_gpu_and_answers(agent):
     assert agent.device.type == "cuda"
     choice, probs, confidence = evaluate.ask(agent, CASES[0].scenario.render())
-    assert isinstance(choice, Label)
-    assert list(probs) == list(question.OPTION_NAMES)
+    assert choice in SHIPPED.names
+    assert list(probs) == list(SHIPPED.names)
     assert sum(probs.values()) == pytest.approx(1, abs=1e-3) and 0 <= confidence <= 1
-    _, reversed_probs, _ = evaluate.ask(agent, CASES[0].scenario.render(), reverse=True)
-    assert list(reversed_probs) == list(reversed(question.OPTION_NAMES))
+    _, reversed_probs, _ = evaluate.ask(
+        agent, CASES[0].scenario.render(), LEGACY, reverse=True
+    )
+    assert list(reversed_probs) == list(reversed(LEGACY.names))
 
 
 def test_item_label_points_at_the_true_option(agent):
     mcfg = json.loads((BASE / "rl_agent_config.json").read_text())
-    for order in ([0, 1, 2], [2, 0, 1], [1, 2, 0]):
-        for label in Label:
-            item = train.build_item(agent.tok, mcfg, "Task: none.", label, order)
-            marker = item["markers"][item["label"]]
-            # The marker is followed by " <name>: <description>".
-            after = agent.tok.decode(item["ids"][marker + 1 : marker + 4]).strip()
-            assert after.startswith(label.value), (order, label, after)
+    cases = [(LEGACY, o) for o in ([0, 1, 2], [2, 0, 1], [1, 2, 0])] + [
+        (SHIPPED, [3, 1, 0, 2])
+    ]
+    for options, order in cases:
+        for label in options.names:
+            for variant in Descriptions:
+                item = train.build_item(
+                    agent.tok, mcfg, "Task: none.", label, options, order, variant
+                )
+                assert len(item["markers"]) == len(options.names)
+                marker = item["markers"][item["label"]]
+                # The marker is followed by " <name>: <description>".
+                after = agent.tok.decode(item["ids"][marker + 1 : marker + 4]).strip()
+                assert after.startswith(label), (order, label, after)
+
+
+def test_shipped_options_fit_the_head_untruncated(agent):
+    # build_sequence cuts each option at 48 tokens; a cut description loses the condition after the colon.
+    for name in SHIPPED.names:
+        text = " " + name + ": " + question.OPTIONS[name]
+        assert len(agent.tok(text, add_special_tokens=False)["input_ids"]) < 48, name
 
 
 def test_eval_and_bench_run(agent, data, tmp_path, capsys):
@@ -100,8 +116,10 @@ def test_eval_and_bench_run(agent, data, tmp_path, capsys):
         == 0
     )
     report = json.loads((out / "t" / "report.json").read_text())
-    assert report["sets"]["hand-labelled"]["n"] == len(CASES)
-    assert report["sets"]["generated (test.jsonl)"]["n"] == 6
+    assert report["sets"]["hand-labelled, shipped options"]["n"] == len(CASES)
+    assert report["sets"]["generated (test.jsonl), shipped options"]["n"] == 6
+    assert report["sets"]["hand-labelled, legacy options"]["options"] == list(LEGACY.names)
+    assert report["hold_out"] == []
     assert (
         evaluate.main(
             ["--name", "h", "--data", str(tmp_path / "none.jsonl"), "--out", str(out)]
@@ -122,7 +140,8 @@ def test_few_steps_lower_the_loss(data, free_gpu):
     mcfg = json.loads((BASE / "rl_agent_config.json").read_text())
     examples = read_jsonl(data / "train.jsonl")[:16]
     items = [
-        train.build_item(a.tok, mcfg, ex.state, ex.label, [2, 0, 1]) for ex in examples
+        train.build_item(a.tok, mcfg, ex.state, ex.label, SHIPPED, [2, 0, 3, 1])
+        for ex in examples
     ]
     batch = next(train.batches(items, 16, a.tok.pad_token_id))
     optimizer = torch.optim.AdamW(train.param_groups(a.model, 2e-5, 1e-4, 0.0))
@@ -186,7 +205,7 @@ def test_train_round_trips_through_laya(overfit_data, tmp_path, free_gpu):
     answer = tuned.predict(CASES[0].scenario.render(), question.service_questions())[
         "answers"
     ]["choice"]
-    assert answer["choice"] in question.OPTION_NAMES
+    assert answer["choice"] in SHIPPED.names
     base_weights = load_file(str(BASE / checkpoint.WEIGHTS))
     tuned_weights = load_file(str(out / checkpoint.WEIGHTS))
     assert torch.equal(
@@ -244,3 +263,22 @@ def test_schedule():
     assert train.schedule(0, 100, 10) == pytest.approx(0.1)
     assert train.schedule(10, 100, 10) == pytest.approx(1.0)
     assert train.schedule(100, 100, 10) == pytest.approx(0.0)
+
+
+def test_hold_out_training_records_it_and_never_validates_on_it(overfit_data, tmp_path, free_gpu):
+    args = ["--name", "held", "--data", str(overfit_data), "--out", str(tmp_path / "ckpt"),
+            "--logs", str(tmp_path / "logs"), "--epochs", "1", "--batch-size", "8",
+            "--lr-encoder", "2e-5", "--lr-head", "2e-4", "--hold-out", "cover"]  # fmt: skip
+    train.main(args)
+    log = [json.loads(line) for line in (tmp_path / "logs" / "held.jsonl").read_text().splitlines()]
+    assert "cover" not in log[0]["val_per_class"]
+    out = tmp_path / "ckpt" / "held"
+    if out.exists():
+        assert evaluate.held_out(out) == ("cover",)
+    assert evaluate.held_out(BASE) == ()
+
+
+@pytest.mark.parametrize("bad", [dict(hold_out=("smoke",)), dict(full_set_share=2.0)])
+def test_train_config_rejects_bad_augment(bad):
+    with pytest.raises(ValueError):
+        train.TrainConfig(name="x", **bad)

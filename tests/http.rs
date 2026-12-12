@@ -11,7 +11,7 @@ const WAIT: Duration = Duration::from_secs(15);
 // Not Laya's path, to show the endpoint is posted to as given.
 const PATH: &str = "/v1/systemone";
 
-const OK_BODY: &str = r#"{"id":"x","model":"convaiinnovations/laya-multilingual","answers":{"choice":{"choice":"flank","probabilities":{"continue":0.2,"flank":0.5,"retreat":0.3},"confidence":0.14}},"usage":{"input_tokens":40,"output_tokens":0}}"#;
+const OK_BODY: &str = r#"{"id":"x","model":"convaiinnovations/laya-multilingual","answers":{"choice":{"choice":"flank","probabilities":{"continue":0.2,"cover":0.1,"flank":0.4,"retreat":0.3},"confidence":0.14}},"usage":{"input_tokens":40,"output_tokens":0}}"#;
 
 fn decide(server: &str, id: u32) -> (String, String) {
     Call {
@@ -45,8 +45,9 @@ fn ok_response_becomes_decision_callback() {
                 "instructions": INSTRUCTIONS,
                 "criteria": {
                     "continue": "keep the current task: the group can fight and the enemies are far away or clearly weaker",
-                    "retreat": "withdraw from the contacts: the group has lost most of its fighting men, is out of ammunition, or faces much stronger enemies close by",
-                    "flank": "maneuver around the contacts: the group can fight, but a comparable enemy force or a static weapon close ahead blocks its task"
+                    "retreat": "withdraw from the contacts: the group has lost most of its fighting men, is out of ammunition, or faces much stronger enemies close by and has no cover near",
+                    "flank": "maneuver around the contacts: the group can fight, but a comparable enemy force or a static weapon close ahead blocks its task",
+                    "cover": "take cover in a nearby building or forest: the group can still fight, but faces enemies it cannot fight in the open and cover is close by"
                 }
             }}
         })))
@@ -59,7 +60,7 @@ fn ok_response_becomes_decision_callback() {
     // Probabilities follow the order SQF sent the options in.
     assert_eq!(
         data,
-        r#"[7,"flank",[["continue",0.2],["retreat",0.3],["flank",0.5]],0.14]"#
+        r#"[7,"flank",[["continue",0.2],["retreat",0.3],["flank",0.4],["cover",0.1]],0.14]"#
     );
 }
 

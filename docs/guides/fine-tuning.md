@@ -18,6 +18,7 @@ tools/finetune/run.sh train --name run1          # a few minutes with the defaul
 tools/finetune/run.sh eval --checkpoint target/finetune/checkpoints/run1
 tools/finetune/run.sh compare base run1
 tools/finetune/run.sh bench --checkpoint target/finetune/checkpoints/run1
+tools/finetune/run.sh train --name run1-holdout --hold-out cover   # cover never offered in training
 ```
 
 `generate`, `eval`, `compare`, `train` and `bench` take `--help`; `test` passes its arguments to pytest. Containers
@@ -46,17 +47,19 @@ docker stop laya
 
 ## Data
 
-The oracle (`tools/finetune/oracle.py`) labels each situation by the conditions in `DECISION_OPTIONS`. Its thresholds
-are named constants with their reasons, and it agrees with the 20 hand labels and the 6 pairs in
-`tools/ablation.py`.
+The oracle (`tools/finetune/oracle.py`) labels each situation by the conditions in `DECISION_OPTIONS`: one rule per
+option says whether its description applies. The label for a set of offered options is the applicable one ranked
+highest; with none applicable there is no label. Its thresholds are named constants with their reasons, and it
+agrees with the 20 hand labels and the 6 pairs in `tools/ablation.py`. Offered `continue`, `flank` and `retreat`
+on a state without cover, it gives the labels of the earlier three-option oracle, pinned in
+`tests/data/legacy_oracle.json`.
 
-| Rule, in order | Label |
-| --- | --- |
-| Combat power (fit, plus injured at half) below half the group | `retreat` |
-| Enemies within reach at least twice that power; a tank counts as 10 soldiers | `retreat` |
-| A static weapon, or a large enough force, close ahead: near the line to the objective, before it or on it | `flank` |
-| Enemies within reach at most three quarters of that power | `continue` |
-| Otherwise (a comparable force close by, not in the way) | none: not generated |
+| Option | Rank | Applies when |
+| --- | --- | --- |
+| `cover` | 4 | The group can fight, faces enemies much stronger or a tank or aircraft within reach, and cover is within 150 m with no ground enemy at it or on its bearing before it |
+| `retreat` | 3 | Combat power (fit, plus injured at half) below half the group, or enemies within reach at least twice that power; a tank counts as 10 soldiers |
+| `flank` | 2 | The group can fight, the enemies are not twice its power, and a static weapon or a large enough force is close ahead: near the line to the objective, before it or on it |
+| `continue` | 1 | The group can fight and the enemies within reach are at most three quarters of its power |
 
 On a search and destroy task, enemies on the objective are the target, so only a comparable force blocks it. On any
 other task, a small force on the route blocks it. A group 50 m or less from its waypoint stands on it, and the
@@ -69,18 +72,31 @@ as `<type> at` too, but they are not generated. It also samples groups standing 
 of the time for the stationary types. It covers every enemy kind, every direction and group sizes from 1 to 12.
 Groups that can still fight often show some dead, injured or out-of-ammunition men. Every situation has known
 enemies, as the game only asks then. The generator keeps only situations whose label survives a 10 % change of
-every threshold, so none sits on a decision boundary. A fifth of the examples are minimal pairs: two situations one
-fact apart with different labels. Each split is class-balanced, and no state text appears in two splits.
+every threshold, so none sits on a decision boundary. About half the situations have cover within 200 m. A fifth of
+the examples are minimal pairs: two situations one fact apart with different labels, the fact including whether
+cover is there. Each split is class-balanced by the label with every shipped option offered, and no state text
+appears in two splits. Each example also carries its label for every smaller set of options (`labels`), null where
+no offered option clearly applies.
 
 `tools/finetune/handset.py` holds the hand-labelled set: the ablation scenarios and pairs, plus situations and pairs
-they don't cover. Its labels are judgment calls. `tests/test_handset.py` lists those the oracle answers differently.
+they don't cover, cover cases included. Its labels are judgment calls; a case labelled with an option the legacy set
+lacks also gives the answer without it. `tests/test_handset.py` lists those the oracle answers differently.
 
 The state text comes from `tools/sqf_mirror.py`, the one Python copy of `fnc_collectContext`. The question is read
 from `addons/decision/script_component.hpp`, with the options in name order, as the extension sends them.
+`tests/test_oracle.py` fails when an option there has no rule, or a rule has no option and is not marked
+`shipped=False`.
 
 ## Training
 
-- Cross-entropy over the option logits, with the options in a random order per example and epoch.
+- Cross-entropy over the option logits. Per example and epoch (`finetune/augment.py`): every option training offers
+  half of the time (`--full-set-share`), otherwise a random smaller set the example has a label for, with the label
+  for that set; the options in a random order; descriptions cut at the colon a quarter of the time
+  (`--bare-share`), as `tools/ablation.py`'s "bare descriptions". Seen with one fixed set, the model could tie
+  answers to names instead of reading descriptions.
+- `--hold-out <option>` never offers that option in training or validation. Evaluated with it offered, the run shows
+  how well an option works from its description alone.
+- Validation asks with every option training offers, in service order, as worded in SQF.
 - AdamW: the encoder at `--lr-encoder` (1e-5), the decision head at `--lr-head` (5e-5), warmup then cosine decay.
 - Autocast to bf16; seeds fixed by `--seed`.
 - `act_head` and the temperatures stay as shipped.
@@ -88,6 +104,10 @@ from `addons/decision/script_component.hpp`, with the options in name order, as 
   set, so the stock image loads it.
 
 ## Reading the report
+
+Each set is scored twice: with every shipped option offered, as the game asks, and with only `continue`, `flank` and
+`retreat`, a regression check that the earlier choice still works. A run trained with `--hold-out` says so at the
+top.
 
 | Section | Shows |
 | --- | --- |
@@ -98,3 +118,14 @@ from `addons/decision/script_component.hpp`, with the options in name order, as 
 | Misses | Each wrong answer with its probabilities |
 
 Latency in `bench` is one `predict` call, as the service makes for each group's request.
+
+## Adding an option
+
+1. SQF: the option and its description in `DECISION_OPTIONS`, a `case` in `fnc_applyDecision`, tests
+   ([layers](../architecture/layers.md)). If the option needs a fact the state lacks, add it to `fnc_collectContext`
+   and everything [the context format](../reference/context-format.md) lists as kept in line with it.
+2. Oracle: the facts it reads in `measure`, a rule with a rank in `RULES`, named thresholds in `Doctrine`.
+3. Generator: a recipe that makes the label likely, and a mutation for any new fact.
+4. Hand set: cases labelled by judgment, with a `fallback` where the label is not a legacy option, and minimal
+   pairs; list the oracle's disagreements in `tests/test_handset.py`.
+5. Run the tests, `generate`, then `train` with `--hold-out <option>` and without, and `compare` the two.

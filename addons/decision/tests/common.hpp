@@ -37,3 +37,21 @@ system1_tests_fnc_delete = {
         deleteGroup _x;
     } forEach _this;
 };
+
+// An enterable house: the test world has no buildings of its own, and fnc_findCover only counts buildings with
+// positions inside.
+system1_tests_fnc_building = {
+    params ["_pos"];
+    createVehicle ["Land_i_House_Small_01_V1_F", _pos, [], 0, "CAN_COLLIDE"]
+};
+
+// `_count` positions on a short east-west line through `_center`, so a group or enemy force stands together and
+// every distance and bearing from the leader rounds as if it were one point.
+system1_tests_fnc_line = {
+    params ["_center", "_count"];
+    private _positions = [];
+    for "_i" from 0 to (_count - 1) do {
+        _positions pushBack (_center vectorAdd [3 * _i - 1.5 * (_count - 1), 0, 0]);
+    };
+    _positions
+};

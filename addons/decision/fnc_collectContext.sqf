@@ -82,4 +82,15 @@ if (_keys isNotEqualTo []) then {
     _contactsText = format ["Known enemies: %1.", _listed joinString "; "];
 };
 
-[_task, _groupText, _contactsText] joinString " "
+// The model can only weigh cover the state says is there; "none nearby" keeps it from assuming some.
+private _coverText = "Cover: none nearby.";
+private _cover = _group call FUNCMAIN(findCover);
+if (_cover isNotEqualTo []) then {
+    private _listed = _cover apply {
+        _x params ["_kind", "_pos"];
+        format ["%1 %2 m to the %3", _kind, (_leader distance2D _pos) call _fnc_distance, (_leader getDir _pos) call _fnc_compass]
+    };
+    _coverText = format ["Cover: %1.", _listed joinString "; "];
+};
+
+[_task, _groupText, _contactsText, _coverText] joinString " "

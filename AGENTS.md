@@ -10,11 +10,13 @@ Arma 3 addon: SQF (`addons/`, HEMTT) and a Rust extension (`src/`, arma-rs). Lay
   [docs/architecture/layers.md](docs/architecture/layers.md).
 - Changing `decide`'s arguments or callback data means changing `fnc_makeDecisions`, the callback handlers and
   [docs/reference/extension.md](docs/reference/extension.md) together.
-- Option names in `DECISION_OPTIONS` must match the `switch` cases in `fnc_applyDecision`.
+- Option names in `DECISION_OPTIONS` must match the `switch` cases in `fnc_applyDecision` and the rules in
+  `tools/finetune/oracle.py`; adding one: [docs/guides/fine-tuning.md](docs/guides/fine-tuning.md#adding-an-option).
 - SQF tests (`addons/*/tests`) run in Arma 3 via `hemtt test`, which launches the game: ask before running it.
-  Keep `fnc_collectContext`, its tests, [docs/reference/context-format.md](docs/reference/context-format.md)
-  and its Python copy in `tools/sqf_mirror.py` in line; `tools/finetune/tests/test_rendering.py` checks the copy
-  against the SQF tests, the doc and `tests/model.rs`.
+  Keep `fnc_collectContext`, `fnc_findCover`, their tests,
+  [docs/reference/context-format.md](docs/reference/context-format.md) and their Python copy in
+  `tools/sqf_mirror.py` in line; `tools/finetune/tests/test_rendering.py` checks the copy against the SQF tests,
+  the doc, `tests/model.rs` and `addons/decision/tests/actions.sqf`.
 - `tools/finetune` (fine-tuning and evaluation harness) runs only in Docker on GPU via `tools/finetune/run.sh`:
   [docs/guides/fine-tuning.md](docs/guides/fine-tuning.md).
 - In SQF `[a, b] select cond` evaluates both branches; use `if` when one would fail, e.g. divide by zero.

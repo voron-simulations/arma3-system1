@@ -1,29 +1,40 @@
 import dataclasses
+import json
+from pathlib import Path
 
 import pytest
 
 import ablation
+import sqf_mirror
 from finetune import oracle
-from finetune.handset import ABLATION_CASES, ABLATION_PAIRS
+from finetune.handset import ABLATION_CASES, ABLATION_PAIRS, CASES
 from finetune.oracle import (
     DOCTRINE,
     MARGIN_MAX,
+    RULES,
     Doctrine,
     Reason,
     assess,
+    assess_all,
     decide,
     is_ahead,
 )
+from finetune.question import LEGACY, SHIPPED, OptionSet, subsets
 from finetune.scenario import (
     Compass,
     Contact,
+    Cover,
+    CoverKind,
     EnemyKind,
     Group,
-    Label,
     Scenario,
     Task,
     Waypoint,
     from_ablation,
+)
+
+LEGACY_ORACLE = json.loads(
+    (Path(__file__).parent / "data" / "legacy_oracle.json").read_text()
 )
 
 BY_ID = {c.id: c for c in ABLATION_CASES}
@@ -32,14 +43,14 @@ NORTH_MOVE = Task(Waypoint.MOVE, 600, Compass.NORTH)
 
 @pytest.mark.parametrize("case", ABLATION_CASES, ids=lambda c: c.id)
 def test_agrees_with_ablation_hand_labels(case):
-    assert assess(case.scenario).label is case.label
+    assert assess(case.scenario).label == case.label
 
 
 @pytest.mark.parametrize("pair", ABLATION_PAIRS, ids=lambda p: p.fact)
 def test_ablation_pairs_flip(pair):
     a, b = assess(BY_ID[pair.a].scenario), assess(BY_ID[pair.b].scenario)
     assert (a.label, b.label) == (BY_ID[pair.a].label, BY_ID[pair.b].label)
-    assert a.label is not b.label
+    assert a.label != b.label
 
 
 def test_ablation_cases_cover_their_scenarios():
@@ -170,7 +181,7 @@ def test_on_objective_labels_have_margin():
             (_soldiers(1, 300, Compass.EAST),),
         )
     )
-    assert v.label is Label.CONTINUE and v.margin >= 0.15
+    assert v.label == "continue" and v.margin >= 0.15
 
 
 def test_margin_small_near_a_boundary():
@@ -178,7 +189,7 @@ def test_margin_small_near_a_boundary():
     near = assess(Scenario(NORTH_MOVE, Group(4, 4)))
     assert near.margin <= 0.05
     far = assess(Scenario(NORTH_MOVE, Group(8)))
-    assert far.label is Label.CONTINUE and far.margin == MARGIN_MAX
+    assert far.label == "continue" and far.margin == MARGIN_MAX
 
 
 def test_no_option_has_no_label_and_no_margin():
@@ -193,7 +204,7 @@ def test_no_option_has_no_label_and_no_margin():
 def test_margin_reflects_perturbation():
     # 3 soldiers 450 m ahead: block range 500 moving 10 % down to 450 still blocks, 15 % does not.
     v = assess(Scenario(NORTH_MOVE, Group(8), (_soldiers(3, 450),)))
-    assert v.label is Label.FLANK and v.margin == 0.15
+    assert v.label == "flank" and v.margin == 0.15
 
 
 def test_doctrine_fields_are_positive_floats():
@@ -211,3 +222,155 @@ def test_from_ablation_kinds():
         [(1, "static", 250, "north"), (1, "armor", 900, "west")],
     )
     assert [c.kind for c in s.contacts] == [EnemyKind.STATIC_WEAPON, EnemyKind.TANK]
+
+
+# ---- one rule per option, the label being the best offered
+
+
+def test_rules_match_decision_options():
+    # A shipped option without a rule could not be labelled; a rule for an option SQF lacks would label examples the
+    # game never asks about, unless it is marked as not shipped yet.
+    options = set(sqf_mirror.sqf_question()[1])
+    assert {n for n, r in RULES.items() if r.shipped} == options
+    assert not {n for n, r in RULES.items() if not r.shipped} & options
+    assert len({r.rank for r in RULES.values()}) == len(RULES)
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda c: c.id)
+def test_legacy_options_reproduce_the_three_option_oracle_on_the_hand_set(case):
+    if case.id not in LEGACY_ORACLE["hand"]:
+        pytest.skip("added with cover, after the three-option oracle")
+    v = assess(case.scenario, LEGACY)
+    assert [v.label, v.reason.name, v.margin] == LEGACY_ORACLE["hand"][case.id]
+
+
+def test_legacy_options_reproduce_the_three_option_oracle_on_sampled_states():
+    for row in LEGACY_ORACLE["sampled"]:
+        s = Scenario.from_json({**row["scenario"], "cover": []})
+        v = assess(s, LEGACY)
+        assert (v.label, v.reason.name, v.margin) == (
+            row["label"],
+            row["reason"],
+            row["margin"],
+        ), s.render()
+
+
+def test_without_cover_the_shipped_set_answers_like_the_legacy_one():
+    for row in LEGACY_ORACLE["sampled"][:200]:
+        s = Scenario.from_json({**row["scenario"], "cover": []})
+        assert assess(s).label == assess(s, LEGACY).label
+
+
+OUTGUNNED = Scenario(
+    NORTH_MOVE, Group(4), (Contact(10, EnemyKind.SOLDIER, 300, Compass.NORTH),)
+)
+
+
+def _with_cover(s, distance=100, direction=Compass.SOUTH, kind=CoverKind.BUILDING):
+    return dataclasses.replace(s, cover=(Cover(kind, distance, direction),))
+
+
+def test_cover_beats_retreat_when_it_is_close_and_offered():
+    s = _with_cover(OUTGUNNED)
+    assert decide(s) is Reason.TAKE_COVER
+    assert assess(s).label == "cover"
+    assert assess(s, LEGACY).label == "retreat"
+    assert assess(OUTGUNNED).label == "retreat"
+
+
+def test_broken_group_retreats_even_with_cover():
+    s = _with_cover(dataclasses.replace(OUTGUNNED, group=Group(1, 0, 1, 2)))
+    assert assess(s).label == "retreat"
+    s = _with_cover(dataclasses.replace(OUTGUNNED, group=Group(0, 4)))
+    assert assess(s).label == "retreat"
+
+
+@pytest.mark.parametrize(
+    "enemy,distance,direction,usable",
+    [
+        (300, 100, Compass.SOUTH, True),
+        (300, 150, Compass.SOUTH, True),
+        (300, 200, Compass.SOUTH, False),  # beyond cover_reach
+        (300, 100, Compass.NORTH, True),  # toward the tanks, but well short of them
+        (100, 150, Compass.NORTH, False),  # past them
+        (100, 50, Compass.NORTH, False),  # within cover_enemy_slack of them: they hold it
+        (100, 150, Compass.NORTHEAST, False),  # an adjacent compass point may be the same bearing
+        (100, 150, Compass.EAST, True),
+    ],
+)
+def test_cover_must_be_close_and_not_past_the_enemy(enemy, distance, direction, usable):
+    tanks = Scenario(
+        NORTH_MOVE, Group(8), (Contact(2, EnemyKind.TANK, enemy, Compass.NORTH),)
+    )
+    s = _with_cover(tanks, distance, direction)
+    assert (assess(s).label == "cover") is usable, s.render()
+
+
+def test_enemy_at_the_cover_holds_it():
+    s = Scenario(
+        NORTH_MOVE,
+        Group(8),
+        (
+            Contact(2, EnemyKind.TANK, 300, Compass.NORTH),
+            Contact(1, EnemyKind.SOLDIER, 150, Compass.WEST),
+        ),
+        (Cover(CoverKind.FOREST, 100, Compass.WEST),),
+    )
+    assert assess(s).label != "cover"
+
+
+def test_aircraft_never_make_cover_unusable():
+    s = Scenario(
+        NORTH_MOVE,
+        Group(4),
+        (Contact(2, EnemyKind.AIRCRAFT, 50, Compass.SOUTH),),
+        (Cover(CoverKind.FOREST, 100, Compass.SOUTH),),
+    )
+    assert assess(s).label == "cover"
+
+
+def test_armor_or_aircraft_in_reach_call_for_cover_without_being_much_stronger():
+    # 1 aircraft against 12 men is not much stronger, but rifles can't fight it.
+    s = Scenario(
+        NORTH_MOVE,
+        Group(12),
+        (Contact(1, EnemyKind.AIRCRAFT, 1500, Compass.EAST),),
+        (Cover(CoverKind.BUILDING, 50, Compass.WEST),),
+    )
+    assert assess(s).label == "cover"
+    assert assess(s, LEGACY).label == "continue"
+    out_of_reach = dataclasses.replace(
+        s, contacts=(Contact(1, EnemyKind.AIRCRAFT, 2500, Compass.EAST),)
+    )
+    assert assess(out_of_reach).label == "continue"
+
+
+def test_cover_is_no_answer_to_weak_enemies():
+    s = _with_cover(Scenario(NORTH_MOVE, Group(8), (_soldiers(1, 300),)))
+    assert assess(s).label == "continue"
+
+
+def test_label_is_the_best_offered_or_none():
+    # A blocked route: flank applies, and continue too (the enemies are clearly weaker).
+    s = Scenario(NORTH_MOVE, Group(8), (_soldiers(3, 300),))
+    assert assess(s).label == "flank"
+    assert assess(s, OptionSet.of("continue", "retreat")).label == "continue"
+    assert assess(s, OptionSet.of("cover", "retreat")) == oracle.Verdict(
+        None, Reason.NO_OPTION, 0.0
+    )
+
+
+def test_flank_does_not_apply_to_a_much_stronger_force():
+    s = Scenario(NORTH_MOVE, Group(8), (_soldiers(20, 300),))
+    assert assess(s, OptionSet.of("continue", "flank")).label is None
+
+
+def test_assess_all_agrees_with_assess_per_set():
+    states = [
+        _with_cover(OUTGUNNED),
+        Scenario(NORTH_MOVE, Group(8), (_soldiers(3, 450),)),
+        Scenario(NORTH_MOVE, Group(4, 4)),
+    ]
+    for s in states:
+        verdicts = assess_all(s, subsets(SHIPPED))
+        assert verdicts == {o: assess(s, o) for o in subsets(SHIPPED)}

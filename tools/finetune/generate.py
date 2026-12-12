@@ -3,12 +3,14 @@
 Situations are sampled from recipes that make each label likely (a recipe never sets the label: the oracle does),
 dropped when the oracle's margin is small, deduplicated by state text across all splits, and mixed with minimal
 pairs: two situations one fact apart whose labels differ. Every situation has known enemies: fnc_makeDecisions
-doesn't ask without them.
+doesn't ask without them. Classes are balanced by the label with every shipped option offered; each example also
+carries its label for every smaller set of options, so training can offer a subset.
 """
 
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import json
 import math
 import random
@@ -16,20 +18,27 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+import sqf_mirror
 from finetune import oracle
+from finetune.question import SHIPPED, OptionSet, subsets
 from finetune.scenario import (
     DISTANCE_STEP,
     Compass,
     Contact,
+    Cover,
+    CoverKind,
     EnemyKind,
     Group,
-    Label,
     Scenario,
     Task,
     Waypoint,
 )
 
 SPLITS = ("train", "val", "test")
+# The classes each split is balanced over: the shipped options.
+CLASSES = SHIPPED.names
+# Every option set an example is labelled for.
+OPTION_SETS = subsets(SHIPPED)
 
 
 @dataclass(frozen=True)
@@ -44,7 +53,7 @@ class Config:
     pair_fraction: float = 0.2
 
     def __post_init__(self) -> None:
-        if min(self.train, self.val, self.test) < 3:
+        if min(self.train, self.val, self.test) < len(CLASSES):
             raise ValueError("every split needs at least one example per class")
         if not 0 <= self.pair_fraction < 1:
             raise ValueError("pair_fraction must be in [0, 1)")
@@ -57,25 +66,45 @@ class Config:
 
 @dataclass(frozen=True)
 class Example:
+    """`label`, `margin` and `reason` are the verdict with every shipped option offered; `labels` holds the label for
+    each set in OPTION_SETS, None where no offered option clearly applies."""
+
     id: str
     scenario: Scenario
-    label: Label
+    label: str
     margin: float
     reason: oracle.Reason
+    labels: tuple[tuple[OptionSet, str | None], ...]
     pair: str | None = None
     fact: str | None = None
+
+    def __post_init__(self) -> None:
+        by_set = dict(self.labels)
+        if set(by_set) != set(OPTION_SETS):
+            raise ValueError("an example is labelled for every option set")
+        if by_set[SHIPPED] != self.label:
+            raise ValueError(
+                f"label {self.label!r} differs from the shipped set's {by_set[SHIPPED]!r}"
+            )
+        for options, label in self.labels:
+            if label is not None and label not in options.names:
+                raise ValueError(f"{label!r} is not among {options.key}")
 
     @property
     def state(self) -> str:
         return self.scenario.render()
 
+    def label_for(self, options: OptionSet) -> str | None:
+        return dict(self.labels)[options]
+
     def to_json(self) -> dict:
         return {
             "id": self.id,
             "state": self.state,
-            "label": self.label.value,
+            "label": self.label,
             "margin": self.margin,
             "reason": self.reason.name,
+            "labels": {o.key: label for o, label in self.labels},
             "pair": self.pair,
             "fact": self.fact,
             "scenario": self.scenario.to_json(),
@@ -86,12 +115,24 @@ class Example:
         return Example(
             d["id"],
             Scenario.from_json(d["scenario"]),
-            Label(d["label"]),
+            d["label"],
             d["margin"],
             oracle.Reason[d["reason"]],
+            tuple((OptionSet.from_key(k), v) for k, v in d["labels"].items()),
             d["pair"],
             d["fact"],
         )
+
+
+def labels_for(
+    s: Scenario, min_margin: float
+) -> tuple[tuple[OptionSet, str | None], ...]:
+    """The label for every option set, None where it is not clearly ahead (margin below `min_margin`)."""
+    verdicts = oracle.assess_all(s, OPTION_SETS)
+    return tuple(
+        (o, v.label if v.label is not None and v.margin >= min_margin else None)
+        for o, v in verdicts.items()
+    )
 
 
 # ---- sampling: every function takes the generator's random.Random, so one seed fixes the whole dataset
@@ -134,6 +175,14 @@ STATIONARY_WAYPOINTS = frozenset(
 ON_WAYPOINT_SHARE = {True: 0.5, False: 0.1}
 # Losses, as a share of the group, that a group still in the fight shows.
 FIGHTING_LOSSES = 0.4
+# Share of situations with some cover within fnc_findCover's radius: about half, so that its absence is as common a
+# fact to read as its presence.
+COVER_SHARE = 0.5
+COVER_KIND_SETS = [
+    ((CoverKind.BUILDING,), 2),
+    ((CoverKind.FOREST,), 2),
+    ((CoverKind.BUILDING, CoverKind.FOREST), 1),
+]
 
 
 def _pick(rng: random.Random, weighted: list) -> object:
@@ -187,6 +236,18 @@ def sample_group(rng: random.Random, worn: bool) -> Group:
     return Group(size - cuts[2], no_ammo, injured, down)
 
 
+def sample_cover(
+    rng: random.Random, share: float = COVER_SHARE, near: int = sqf_mirror.COVER_RADIUS
+) -> tuple[Cover, ...]:
+    """Cover as fnc_findCover reports it: none, or the nearest building and/or forest, within `near` metres."""
+    if rng.random() >= share:
+        return ()
+    return tuple(
+        Cover(kind, _distance(rng, 0, near), rng.choice(list(Compass)))
+        for kind in _pick(rng, COVER_KIND_SETS)
+    )
+
+
 def sample_count(rng: random.Random, kind: EnemyKind) -> int:
     # Most buckets are small; occasionally a whole platoon.
     if kind is EnemyKind.SOLDIER and rng.random() < 0.08:
@@ -228,7 +289,9 @@ def merge(contacts: list[Contact]) -> tuple[Contact, ...]:
 def recipe_random(rng: random.Random) -> Scenario:
     task = sample_task(rng)
     contacts = [sample_contact(rng, task, False) for _ in range(rng.randint(1, 4))]
-    return Scenario(task, sample_group(rng, rng.random() < 0.4), merge(contacts))
+    return Scenario(
+        task, sample_group(rng, rng.random() < 0.4), merge(contacts), sample_cover(rng)
+    )
 
 
 def recipe_quiet(rng: random.Random) -> Scenario:
@@ -245,7 +308,9 @@ def recipe_quiet(rng: random.Random) -> Scenario:
         )
         for c in contacts
     ]
-    return Scenario(task, sample_group(rng, rng.random() < 0.2), merge(contacts))
+    return Scenario(
+        task, sample_group(rng, rng.random() < 0.2), merge(contacts), sample_cover(rng)
+    )
 
 
 def recipe_ahead(rng: random.Random) -> Scenario:
@@ -254,7 +319,9 @@ def recipe_ahead(rng: random.Random) -> Scenario:
     )
     contacts = [sample_contact(rng, task, True) for _ in range(rng.randint(1, 2))]
     contacts += [sample_contact(rng, task, False) for _ in range(rng.randint(0, 2))]
-    return Scenario(task, sample_group(rng, rng.random() < 0.15), merge(contacts))
+    return Scenario(
+        task, sample_group(rng, rng.random() < 0.15), merge(contacts), sample_cover(rng)
+    )
 
 
 def recipe_outgunned(rng: random.Random) -> Scenario:
@@ -270,28 +337,75 @@ def recipe_outgunned(rng: random.Random) -> Scenario:
     )
     contacts = [sample_contact(rng, task, rng.random() < 0.5, heavy)]
     contacts += [sample_contact(rng, task, False) for _ in range(rng.randint(0, 3))]
-    return Scenario(task, sample_group(rng, rng.random() < 0.3), merge(contacts))
+    # Less cover than elsewhere: recipe_cover makes the outgunned states that have it.
+    return Scenario(
+        task,
+        sample_group(rng, rng.random() < 0.3),
+        merge(contacts),
+        sample_cover(rng, COVER_SHARE / 2),
+    )
 
 
 def recipe_depleted(rng: random.Random) -> Scenario:
     task = sample_task(rng)
     contacts = [sample_contact(rng, task, False) for _ in range(rng.randint(1, 3))]
-    return Scenario(task, sample_group(rng, True), merge(contacts))
+    return Scenario(task, sample_group(rng, True), merge(contacts), sample_cover(rng))
+
+
+# Cover this close is within the oracle's reach whatever its perturbation, so most such states keep their label.
+NEAR_COVER = 100
+
+
+def recipe_cover(rng: random.Random) -> Scenario:
+    """Enemies a group can't fight in the open, and cover close by, mostly away from them."""
+    task = sample_task(rng)
+    heavy = _pick(
+        rng,
+        [
+            (EnemyKind.TANK, 3),
+            (EnemyKind.AIRCRAFT, 3),
+            (EnemyKind.SOLDIER, 2),
+            (EnemyKind.VEHICLE, 1),
+        ],
+    )
+    main = sample_contact(rng, task, rng.random() < 0.3, heavy)
+    contacts = [main] + [
+        sample_contact(rng, task, False) for _ in range(rng.randint(0, 2))
+    ]
+    cover = tuple(
+        Cover(
+            kind,
+            _distance(rng, 0, NEAR_COVER),
+            # Away from the main threat most of the time; toward it sometimes, where the oracle may refuse it.
+            _turn(main.direction, rng.choice([2, 3, 4, 5, 6, 0])),
+        )
+        for kind in _pick(rng, COVER_KIND_SETS)
+    )
+    return Scenario(task, sample_group(rng, rng.random() < 0.1), merge(contacts), cover)
 
 
 Recipe = Callable[[random.Random], Scenario]
 # Which label each recipe makes likely, so sampling can favour the classes still short.
-RECIPES: dict[Label | None, list[Recipe]] = {
-    Label.CONTINUE: [recipe_quiet],
-    Label.FLANK: [recipe_ahead],
-    Label.RETREAT: [recipe_outgunned, recipe_depleted],
+RECIPES: dict[str | None, list[Recipe]] = {
+    "continue": [recipe_quiet],
+    "flank": [recipe_ahead],
+    "retreat": [recipe_outgunned, recipe_depleted],
+    "cover": [recipe_cover],
     None: [recipe_random],
 }
 
 
 # ---- minimal pairs: change one fact
 
-FACTS = ("group status", "task", "distance", "direction", "enemy kind", "enemy count")
+FACTS = (
+    "group status",
+    "task",
+    "cover",
+    "distance",
+    "direction",
+    "enemy kind",
+    "enemy count",
+)
 # The largest share of pairs one fact may have.
 MAX_FACT_SHARE = 0.3
 
@@ -306,8 +420,8 @@ def _replace_contact(s: Scenario, i: int, c: Contact) -> Scenario | None:
 
 def mutate(rng: random.Random, s: Scenario) -> tuple[Scenario | None, str]:
     """A copy of `s` with one fact changed, and that fact's name; None when the change is impossible."""
-    # Without contacts only the task and the group can change.
-    facts = FACTS if s.contacts else FACTS[:2]
+    # Without contacts only the task, the group and the cover can change.
+    facts = FACTS if s.contacts else FACTS[:3]
     fact = rng.choice(facts)
     if fact == "group status":
         g = s.group
@@ -319,6 +433,10 @@ def mutate(rng: random.Random, s: Scenario) -> tuple[Scenario | None, str]:
         )
     if fact == "task":
         return dataclasses.replace(s, task=sample_task(rng)), fact
+    if fact == "cover":
+        # Cover close by appears, or what there was goes: the change that most often flips cover and retreat.
+        cover = () if s.cover else sample_cover(rng, 1.0, NEAR_COVER)
+        return dataclasses.replace(s, cover=cover), fact
     i = rng.randrange(len(s.contacts))
     c = s.contacts[i]
     changed = {
@@ -337,10 +455,11 @@ def mutate(rng: random.Random, s: Scenario) -> tuple[Scenario | None, str]:
 # ---- assembling the splits
 
 
-def quotas(n: int) -> dict[Label, int]:
-    """`n` examples spread over the labels as evenly as integers allow."""
+def quotas(n: int) -> dict[str, int]:
+    """`n` examples spread over the classes as evenly as integers allow."""
     return {
-        label: n // len(Label) + (i < n % len(Label)) for i, label in enumerate(Label)
+        label: n // len(CLASSES) + (i < n % len(CLASSES))
+        for i, label in enumerate(CLASSES)
     }
 
 
@@ -367,24 +486,31 @@ class _Pool:
         fact: str | None = None,
     ) -> Example:
         self.seen[s.render()] = None
-        ex = Example(f"g{self.next_id:06d}", s, v.label, v.margin, v.reason, pair, fact)
+        ex = Example(
+            f"g{self.next_id:06d}",
+            s,
+            v.label,
+            v.margin,
+            v.reason,
+            labels_for(s, self.cfg.min_margin),
+            pair,
+            fact,
+        )
         self.next_id += 1
         return ex
 
 
-def _pair_combo(a: Label, b: Label) -> tuple[Label, Label]:
-    order = list(Label)
-    return tuple(sorted((a, b), key=order.index))
+def _pair_combo(a: str, b: str) -> tuple[str, str]:
+    return tuple(sorted((a, b), key=CLASSES.index))
 
 
 def _generate_pairs(pool: _Pool, n_pairs: int) -> list[tuple[Example, Example]]:
-    combos = [
-        (Label.CONTINUE, Label.RETREAT),
-        (Label.CONTINUE, Label.FLANK),
-        (Label.RETREAT, Label.FLANK),
-    ]
+    combos = list(itertools.combinations(CLASSES, 2))
     # Equal numbers of each label combination keep pair members class-balanced.
-    wanted = {c: n_pairs // 3 + (i < n_pairs % 3) for i, c in enumerate(combos)}
+    wanted = {
+        c: n_pairs // len(combos) + (i < n_pairs % len(combos))
+        for i, c in enumerate(combos)
+    }
     # Group status changes flip labels most easily; capped so the pairs teach every fact.
     fact_room = dict.fromkeys(FACTS, math.ceil(n_pairs * MAX_FACT_SHARE))
     pairs: list[tuple[Example, Example]] = []
@@ -412,12 +538,10 @@ def _generate_pairs(pool: _Pool, n_pairs: int) -> list[tuple[Example, Example]]:
     return pairs
 
 
-def _generate_singles(
-    pool: _Pool, need: dict[Label, int]
-) -> dict[Label, list[Example]]:
-    singles: dict[Label, list[Example]] = {label: [] for label in Label}
-    while any(len(singles[label]) < need[label] for label in Label):
-        short = [label for label in Label if len(singles[label]) < need[label]]
+def _generate_singles(pool: _Pool, need: dict[str, int]) -> dict[str, list[Example]]:
+    singles: dict[str, list[Example]] = {label: [] for label in CLASSES}
+    while any(len(singles[label]) < need[label] for label in CLASSES):
+        short = [label for label in CLASSES if len(singles[label]) < need[label]]
         recipes = [r for label in short for r in RECIPES[label]] + RECIPES[None]
         found = pool.candidate(pool.rng.choice(recipes))
         if found is None:
@@ -451,21 +575,22 @@ def generate(cfg: Config) -> dict[str, list[Example]]:
         members = [ex for pair in split_pairs[split] for ex in pair]
         q = quotas(cfg.size(split))
         need_by_split[split] = {
-            label: q[label] - sum(ex.label is label for ex in members)
-            for label in Label
+            label: q[label] - sum(ex.label == label for ex in members)
+            for label in CLASSES
         }
         if any(n < 0 for n in need_by_split[split].values()):
             raise ValueError(
                 f"pair_fraction too high for the {split} split's class quotas"
             )
     singles = _generate_singles(
-        pool, {label: sum(n[label] for n in need_by_split.values()) for label in Label}
+        pool,
+        {label: sum(n[label] for n in need_by_split.values()) for label in CLASSES},
     )
 
     out: dict[str, list[Example]] = {}
     for split in SPLITS:
         examples = [ex for pair in split_pairs[split] for ex in pair]
-        for label in Label:
+        for label in CLASSES:
             n = need_by_split[split][label]
             examples += singles[label][:n]
             singles[label] = singles[label][n:]
@@ -494,8 +619,8 @@ def summary(cfg: Config, splits: dict[str, list[Example]]) -> dict:
             split: {
                 "examples": len(examples),
                 "labels": {
-                    label.value: sum(ex.label is label for ex in examples)
-                    for label in Label
+                    label: sum(ex.label == label for ex in examples)
+                    for label in CLASSES
                 },
                 "pairs": sum(ex.pair is not None for ex in examples) // 2,
             }
